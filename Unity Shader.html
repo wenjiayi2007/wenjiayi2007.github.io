@@ -77,37 +77,49 @@ Shader "Unlit/Chapter5-NewUnlitShader" {
     SubShader {
         Pass {
             CGPROGRAM
+
             #pragma vertex vert
             #pragma fragment frag
 
+            // 使用一个结构体来定义顶点着色器的输入
             // a2v：Application To Vertex，CPU传到顶点着色器的顶点数据
             struct a2v {
+                // POSITION 语义告诉 unity ，用模型空间的顶点坐标填充 vertex 变量
                 float4 vertex : POSITION;
+                // NORMAL 语义告诉 unity ，用模型空间的法线方向填充 normal 变量
                 float3 normal : NORMAL;
+                // TEXCOORD0 语义告诉 unity ，用模型的第一套纹理坐标填充 texcoord 变量
                 float4 texcoord : TEXCOORD0;
             };
 
+            // 使用一个结构体来定义顶点着色器的输出
             // v2f：Vertex To Fragment，顶点着色器输出，传给片元着色器
             struct v2f {
+                // SV_POSITION 语义告诉 unity ，pos 里包含了顶点在裁剪空间中的位置信息
                 float4 pos : SV_POSITION;
+                // COLOR0 语义可以用于存储颜色信息
                 fixed3 color : COLOR0;
             };
 
             v2f vert(a2v v) {
+                // 声明输出结构
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                // 法线范围 [-1,1] → 映射到 [0,1]，才能作为颜色显示
+                // v.normal 包含了顶点的法线方向
+                //法线范围 [-1,1] → 映射到 [0,1]，才能作为颜色显示，存储到 o.color 中传递给片元着色器
                 o.color = v.normal * 0.5 + fixed3(0.5, 0.5, 0.5);
                 return o;
             }
 
             fixed4 frag(v2f i) : SV_Target {
+                // 将插值后的 i.color 显示到屏幕上
                 return fixed4(i.color, 1.0);
             }
             ENDCG
         }
     }
-}</code></pre>
+}
+</code></pre>
                     </div>
                 </div>
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
@@ -121,56 +133,66 @@ Shader "Unlit/Chapter5-NewUnlitShader" {
 {
     Properties
     {
-        _Color ("Color Tint", Color) = (1.0,1.0,1.0,1.0) //1.0 全部改为 1 无影响
+        // 声明一个 Color 类型的属性
+        _Color ("Color Tint", Color) = (1.0,1.0,1.0,1.0) 
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" } //标记这是不透明物体,后期渲染有用，这里不影响
-        LOD 100  //这个 SubShader 只在 LOD 值≥100的时候启用，现在用的模型没有配置 LOD Group，永远用最高 LOD，删掉无影响
+        //标记这是不透明物体,后期渲染有用
+//      Tags { "RenderType"="Opaque" }  
+        //这个 SubShader 只在 LOD 值≥100的时候启用，现在用的模型没有配置 LOD Group，永远用最高 LOD
+//      LOD 100
 
         Pass
         {
             CGPROGRAM
 
-            #pragma vertex vert // 指定顶点着色器函数叫vert
-            #pragma fragment frag // 指定片元着色器函数叫frag
+            // 指定顶点着色器函数叫vert
+            #pragma vertex vert
+            // 指定片元着色器函数叫frag
+            #pragma fragment frag
 
-            #include "UnityCG.cginc" //试了下把这行删掉无影响，原因可能是 UnityObjectToClipPos()，有一部分版本unity会把它的声明内置进引擎预编译环境，不是强制依赖 UnityCG.cginc
+            // UnityObjectToClipPos()，部分版本unity会把它的声明内置进引擎预编译环境，不强制依赖 UnityCG.cginc
+//          #include "UnityCG.cginc" 
 
+            // 在 CG 代码中，定义一个与属性名称和类型都匹配的变量
             fixed4 _Color;
 
             struct a2v
             {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
-                float4 texcoord : TEXCOORD0; //这行删掉无影响，没有纹理
+                float4 texcoord : TEXCOORD0;
             };
 
             struct v2f
             {
                 float4 pos : SV_POSITION;
-                float3 color : COLOR0; //COLOR0 也可替换为 TEXCOORD0
+                float3 color : COLOR0;
             };
 
             v2f vert (a2v v)
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.color = normalize(v.normal) * 0.5 + fixed3(0.5,0.5,0.5); //normalize 使向量归一化，在这里删掉没影响，原因是模型法线本身就是单位向量
-                return o;                                 // fixed3(0.5,0.5,0.5) 改为 0.5无影响
+                o.color = v.normal * 0.5 + fixed3(0.5,0.5,0.5);
+                return o;                                
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
                 fixed3 c = i.color;
+                // 使用 _Color 属性来控制输出颜色
                 c *= _Color.rgb;
-                return fixed4(c, 1.0); //这个{}内三行可以替换为 return fixed4(i.color * _Color.rgb, 1.0);
+                return fixed4(c, 1.0); 
+                //这三行可以替换为
+//              return fixed4(i.color * _Color.rgb, 1.0);
             }
             ENDCG
         }
     }
-    FallBack "Diffuse"
-}</code></pre>
+}
+</code></pre>
                     </div>
                 </div>
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
@@ -187,16 +209,16 @@ Shader "Unlit/Chapter5-NewUnlitShader 2" {
         Pass {
             CGPROGRAM
             
-            #pragma vertex vert // 指定顶点着色器函数叫vert
-            #pragma fragment frag // 指定片元着色器函数叫frag
+            #pragma vertex vert
+            #pragma fragment frag
 
-            #include "UnityCG.cginc" // 引入Unity内置cg工具库，UnityObjectToClipPos就在这里
+            // 引入 Unity 内置cg工具库，UnityObjectToClipPos 就在这里
+            #include "UnityCG.cginc"
 
-            // v2f：vertex to fragment，顶点着色器输出，传给片元着色器的数据结构体
             struct v2f {
-                float4 pos : SV_POSITION; // 裁剪空间坐标，必须写SV_POSITION，光栅化要用
-                fixed4 color : COLOR0; // 输出颜色，传给片元
-                }; //结构体的花括号必须加;
+                float4 pos : SV_POSITION;
+                fixed4 color : COLOR0;
+                }; //结构体的花括号外必须加分号
 
             // appdata_full：Unity内置结构体，包含顶点全部原始数据：位置、法线、切线、uv0、uv1等
             v2f vert(appdata_full v) {
@@ -214,31 +236,39 @@ Shader "Unlit/Chapter5-NewUnlitShader 2" {
                 // 3. 计算副法线，法线与切线叉乘，tangent.w是uv的方向（-1或+1），存储在tangent中方便计算，本身不属于切线，用于法线贴图
                 fixed3 binormal = cross(v.normal, v.tangent.xyz) * v.tangent.w; 
 
-                // 可视化副法线
+                // 3. 可视化副法线
                 o.color = fixed4(binormal * 0.5 + fixed3(0.5,0.5,0.5), 1.0);
 
-                // 4. 可视化第一套UV（texcoord / uv0），R=u，G=v，B=0
+                // 4. 可视化第一套 UV ，R=x，G=y，B=0，A=1
                 o.color = fixed4(v.texcoord.xy, 0.0, 1.0);
 
-                // 5. 可视化第二套UV（texcoord1 / uv1），R=u，G=v，B=0
+                // 5. 可视化第二套 UV ，R=x，G=y，B=0，A=1
                 o.color = fixed4(v.texcoord1.xy, 0.0, 1.0);
 
-                o.color = frac(v.texcoord); // frac()，取小数部分，R=u，G=v
-                if (any(saturate(v.texcoord) - v.texcoord)) { //saturate(x) 是 HLSL 内置函数，把每个分量的数值钳制在 [0, 1] 区间：小于0 → 0，大于1 → 1，[0,1] → 取值不变
-                    o.color.b = 0.5;                          //any(向量），只要向量里面，任意一个分量不是 0 → 返回 true；全部都是 0 → 返回 false
-                    }
+                // 6. 可视化第一组纹理坐标的小数部分
+                o.color = frac(v.texcoord); // frac()，取小数部分
+                //saturate(*) 是 HLSL 内置函数，把每个分量的数值钳制在 [0, 1] 区间：小于0 → 0，大于1 → 1，[0,1] → 取值不变
+                //any(向量），只要向量里面，任意一个分量不是 0 → 返回 true；全部都是 0 → 返回 false
+                if (any(saturate(v.texcoord) - v.texcoord)) { 
+                    o.color.b = 0.5;                          
+                }
                 o.color.a = 1.0;
 
+                // 7. 可视化第二组纹理坐标的小数部分
                 o.color = frac(v.texcoord1);
                 if (any(saturate(v.texcoord1) - v.texcoord1)) {
                     o.color.b = 0.5;
-                    }
+                }
                 o.color.a = 1.0;
 
-                return o; //局部变量o（v2f类型）的值作为函数vert（v2f类型）的返回值
+                // 8. 可视化顶点颜色
+//              o.color = v.color;
+
+                return o; // 局部变量o（v2f类型）的值作为函数vert（v2f类型）的返回值
                 }
 
-            fixed4 frag(v2f i) : SV_Target { // 光栅会对三个顶点的每一个成员做线性插值计算，生成三角形内部每一个像素对应的全新 v2f 实例，这个新实例名字叫i。
+            // 光栅会对三个顶点的每一个成员做线性插值计算，生成三角形内部每一个像素对应的全新 v2f 实例，这个新实例名字叫i。
+            fixed4 frag(v2f i) : SV_Target {
                 return i.color;
                 }
                 
@@ -1763,6 +1793,7 @@ Shader "Unlit/Chapter8-AlphaBlendZWrite"
                 <span class="arrow">▼</span>
             </h2>
             <div class="collapse-body collapsed">
+                <img src="images/Chapter9.png" alt="预览" style="max-width:100%;">
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
@@ -2254,10 +2285,271 @@ Shader "Unlit/Chapter9-ForwardRendering"
 </code></pre>
                     </div>
                 </div>
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        4.透明度测试-阴影
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <pre><code>Shader "Unlit/Chapter9-AlphaTestWithShadow"
+{
+    Properties
+    {
+        _Color ("Main Tint", Color) = (1,1,1,1)
+        _MainTex ("Main Tex", 2D) = "white" {}
+        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.5
+    }
+    SubShader
+    {
+        Tags {"Queue"="AlphaTest" "IgnoreProjector"="True" "RenderType"="TransparentCutout"}
+
+        Pass
+        {
+            Tags { "LightMode"="ForwardBase" }
+
+            CGPROGRAM
+
+            #pragma vertex vert
+            #pragma fragment frag
+
+            #include "Lighting.cginc"
+            #include "AutoLight.cginc"
+
+            fixed4 _Color;
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
+            fixed _Cutoff; //Cutoff 的范围在 [0,1]，使用 fixed
+
+            struct a2v
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                float4 texcoord : TEXCOORD0;
+            };
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float3 worldNormal : TEXCOORD0;
+                float3 worldPos : TEXCOORD1;
+                float2 uv : TEXCOORD2;
+                SHADOW_COORDS(3)
+            };
+
+            v2f vert (a2v v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.worldNormal = UnityObjectToWorldNormal(v.normal);
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+
+                TRANSFER_SHADOW(o);
+                return o;
+            }
+
+            fixed4 frag (v2f i) : SV_Target
+            {
+                fixed3 worldNormal = normalize(i.worldNormal);
+                fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+
+                fixed4 texColor = tex2D(_MainTex, i.uv);
+
+                clip (texColor.a - _Cutoff);
+
+                fixed3 albedo = texColor.rgb * _Color.rgb;
+                fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+                fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(worldNormal, worldLightDir));
+
+                UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+
+                return fixed4(ambient + diffuse * atten, 1.0);
+            }
+            ENDCG
+        }
+    }
+    //如果只有 VerteLit，镂空部分仍然有阴影，因为 VertexLit 中提供的 ShadowCaster 这个 Pass 没有进行透明度测试的计算，会把整个物体的深度信息渲染到深度图和阴影映射纹理中
+    Fallback "Transparent/Cutout/VertexLit"
+}
+
+</code></pre>
+                    </div>
+                </div>
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        5.透明度混合-阴影
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <pre><code>// Upgrade NOTE: replaced '_Object2World' with 'unity_ObjectToWorld'
+// Upgrade NOTE: replaced 'mul(UNITY_MATRIX_MVP,*)' with 'UnityObjectToClipPos(*)'
+
+Shader "Unlit/Chapter9-AlphaBlendWithShadow"
+{
+    Properties
+    {
+        _Color ("Color Tint", Color) = (1,1,1,1)
+        _MainTex ("Main Tex", 2D) = "white" {}
+        _AlphaScale ("Alpha Scale", Range(0,1)) = 1
+    }
+    SubShader
+    {
+        Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" }
+
+        Pass
+        {
+            Tags {"LightMode"="ForwardBase"}
+
+            ZWrite Off
+            Blend SrcAlpha OneMinusSrcAlpha
+
+            CGPROGRAM
+
+            #pragma multi_compile_fwdbase
+
+            #pragma vertex vert
+            #pragma fragment frag
+
+            #include "Lighting.cginc"
+            #include "AutoLight.cginc"
+
+            fixed4 _Color;
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
+            fixed _AlphaScale;
+
+            struct a2v
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                float4 texcoord : TEXCOORD0;
+            };
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float3 worldNormal : TEXCOORD0;
+                float3 worldPos : TEXCOORD1;
+                float2 uv : TEXCOORD2;
+                SHADOW_COORDS(3)
+            };
+
+            v2f vert (a2v v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.worldNormal = UnityObjectToWorldNormal(v.normal);
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+
+                TRANSFER_SHADOW(o);
+
+                return o;
+            }
+
+            fixed4 frag (v2f i) : SV_Target
+            {
+                fixed3 worldNormal = normalize(i.worldNormal);
+                fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+
+                fixed4 texColor = tex2D(_MainTex, i.uv);
+
+                fixed3 albedo = texColor.rgb * _Color.rgb;
+
+                fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+
+                fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(worldNormal, worldLightDir));
+
+                UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+
+                return fixed4(ambient + diffuse * atten, texColor.a * _AlphaScale);
+            }
+            ENDCG
+        }
+    }
+    Fallback "Transparent/VertexLit" //此时没有阴影，因为透明度混合关闭了深度写入
+    //Fallback "VertexLit" 此时强制生成了阴影
+    //平面的阴影投射到了半透明的立方体上，但它不会再穿透立方体把阴影投射到下方的平面上，这其实是不正确的
+    //同时，立方体也可以把自身的阴影投射到下面的平面上
+}
+</code></pre>
+                    </div>
+                </div>
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        6.漫反射-标准
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <pre><code>这里放代码</code></pre>
+                    </div>
+                </div>
+
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        7.高光反射-标准
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <pre><code>这里放代码</code></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="collapse-wrap">
+            <h2 class="collapse-title collapsed">
+                📌 Chapter10-高级纹理
+                <span class="arrow">▼</span>
+            </h2>
+            <div class="collapse-body collapsed">
+                //插入章节图片
+                <img src="images/Chapter10.png" alt="预览" style="max-width:100%;">
+                <!-- 下面为一个小标题内容 -->
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        1.立方体纹理-反射
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <pre><code>这里放代码</code></pre>
+                    </div>
+                </div>
+                <!-- 上面为一个小标题内容 -->
+                <!-- 下面为一个小标题内容 -->
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        2.立方体纹理-折射
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <pre><code>这里放代码</code></pre>
+                    </div>
+                </div>
+                <!-- 上面为一个小标题内容 -->
+                <!-- 下面为一个小标题内容 -->
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        3.菲涅尔反射
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <pre><code>这里放代码</code></pre>
+                    </div>
+                </div>
+                <!-- 上面为一个小标题内容 -->
             </div>
         </div>
         <!-- 👇 这里插入新的章节内容（大标题内容） 👇 -->
     </div>
+
     <script>
         // ================== 汉堡菜单逻辑 ==================
         function toggleMenu() {
@@ -2302,7 +2594,7 @@ Shader "Unlit/Chapter9-ForwardRendering"
             });
         });
 
-                // ================== 回到顶部逻辑 ==================
+        // ================== 回到顶部逻辑 ==================
         if (topBtn) {
             topBtn.addEventListener('click', () => {
                 window.scrollTo({

@@ -1,4 +1,3 @@
-
 const BLUR = { enabled: true, innerRadius: 150, outerRadius: 400 };
 const blurLayer = document.getElementById('blur-layer');
 function updateBlurMask(clientX, clientY) {
@@ -44,7 +43,10 @@ const VIEW = { fov: 45, position: { x: 0, y: 1.39, z: 0.85 }, rotation: { x: 0, 
 const LIGHT = { key: { position: { x: 0.8, y: 2, z: 5 }, intensity: 1.2, castShadow: true }, fill: { position: { x: 5, y: 3, z: -4 }, intensity: 1.2 }, ambient: { intensity: 2 }, envIntensity: 0.35, targetHeightRatio: 0.5 };
 const TOON = { steps: 3, outlineThickness: 0.0025, outlineAlpha: 1.0 };
 
-// 1. 基础渲染器（纯默认，去掉了后处理特效）
+// 圆柱体全局变量 + 旋转速度（弧度/秒，在这里调）
+let signatureCylinder = null;
+const CYLINDER_ROTATE_SPEED = 1.2;
+
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -141,7 +143,8 @@ function updateGaze() {
     if (!GAZE.enabled || !leftBone || !rightBone) return;
     curMouseX += (mouseNDC.x - curMouseX) * GAZE.smooth;
     curMouseY += (mouseNDC.y - curMouseY) * GAZE.smooth;
-    const mx = curMouseX * GAZE.mouseRange; const my = curMouseY * GAZE.mouseRange; const amt = GAZE.moveAmount;
+    const mx = curMouseX * GAZE.mouseRange; const my = curMouseY * GAZE.verticalScale;
+    const amt = GAZE.moveAmount;
     let ldx = (mx + GAZE.eyeSeparation) * GAZE.horizontalScale; let ldy = my * GAZE.verticalScale;
     leftBone.position.copy(leftPos0); leftBone.position[GAZE.horizontalAxis] += ldx * amt; leftBone.position[GAZE.verticalAxis] += ldy * amt;
     let rdx = (mx - GAZE.eyeSeparation) * GAZE.horizontalScale; let rdy = my * GAZE.verticalScale;
@@ -199,9 +202,7 @@ closeBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     closeOverview();
 });
-// ============================================================
-// ★★★ 移动端：在面板上向右滑动关闭面板 ★★★
-// ============================================================
+
 const overviewPanel = document.getElementById('overview-panel');
 let touchStartX = 0;
 let isSwiping = false;
@@ -214,11 +215,8 @@ overviewPanel.addEventListener('touchstart', (e) => {
 
 overviewPanel.addEventListener('touchmove', (e) => {
     if (!isSwiping || !isOverviewMode) return;
-
     const touchCurrentX = e.touches[0].clientX;
     const swipeDistance = touchCurrentX - touchStartX;
-
-    // 如果向右滑动的距离超过 80 像素，直接关闭
     if (swipeDistance > 80) {
         isSwiping = false;
         closeOverview();
@@ -228,7 +226,7 @@ overviewPanel.addEventListener('touchmove', (e) => {
 overviewPanel.addEventListener('touchend', () => {
     isSwiping = false;
 }, { passive: true });
-// ============================================================
+
 document.addEventListener('click', (e) => {
     if (!isOverviewMode) return;
     if (e.target.closest('#overview-panel') || e.target.closest('#enter-overview-btn')) return;
@@ -238,14 +236,20 @@ document.addEventListener('click', (e) => {
 const clock = new THREE.Clock();
 let mixer = null;
 
-// 2. 主渲染循环（去掉了 effect.render 造成的描边冲突）
+// 主渲染循环，圆柱体旋转放这里，用delta，设备刷新率无关
 renderer.setAnimationLoop(() => {
     const delta = clock.getDelta();
     if (mixer) mixer.update(delta);
     updateCamera(delta);
     updateGaze();
     updateHighlight();
-    renderer.render(scene, camera); // 纯原生渲染
+
+    // 圆柱体旋转
+    if (signatureCylinder) {
+        signatureCylinder.rotation.y -= CYLINDER_ROTATE_SPEED * delta;
+    }
+
+    renderer.render(scene, camera);
 });
 
 const loader = new GLTFLoader();
@@ -253,7 +257,6 @@ const draco = new DRACOLoader();
 draco.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
 loader.setDRACOLoader(draco);
 
-// 3. 加载小人模型（剥离了 OutlineEffect 的强加参数）
 try {
     const arrayBuffer = await window.__modelPromise;
     loader.parse(arrayBuffer, './', onModelLoaded, onLoadError);
@@ -278,7 +281,6 @@ function onModelLoaded(gltf) {
                 opacity: old.opacity !== undefined ? old.opacity : 1, side: old.side,
             });
             if (toon.map) toon.map.colorSpace = THREE.SRGBColorSpace;
-            // 彻底移除了描边参数
             return toon;
         });
         obj.material = Array.isArray(obj.material) ? newMats : newMats[0];
@@ -334,35 +336,17 @@ function onModelLoaded(gltf) {
     if (window.clearLoadBlur) window.clearLoadBlur();
 }
 
-// 4. 加载圆柱体（纯默认方式加载，不做任何后处理特效干预）
-// 4. 加载圆柱体（并让它转起来）
 loader.load('./models/wenjiayi.glb', (gltf) => {
-    const signatureCylinder = gltf.scene;
-
+    signatureCylinder = gltf.scene;
     signatureCylinder.traverse((child) => {
         if (child.isMesh) {
             child.material.side = THREE.FrontSide;
         }
     });
-
-    // 调好的位置和大小
     signatureCylinder.position.set(0, 1.62, -0.845);
     signatureCylinder.rotation.x = -0.16;
     signatureCylinder.scale.set(0.29, 0.29, 0.29);
-
     scene.add(signatureCylinder);
-
-    // 👇 关键：在渲染循环中，让圆柱体绕着 Y 轴自转 👇
-    // 我们用 requestAnimationFrame，它会和你的场景渲染速度同步
-    function animateCylinder() {
-        requestAnimationFrame(animateCylinder);
-
-        // 0.01 是旋转速度，数字越大转得越快，负数就是反方向转
-        signatureCylinder.rotation.y -= 0.01;
-    }
-
-    // 启动旋转
-    animateCylinder();
 });
 
 window.addEventListener('resize', () => {
