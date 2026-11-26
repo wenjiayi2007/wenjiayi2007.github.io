@@ -208,18 +208,6 @@ body.in-overview #overview-panel {
     transform: translateX(0);
 }
 
-.header-divider {
-    /* 👇 线的高度和颜色 👇 */
-    height: 1px;
-    background-color: rgba(255, 255, 255, 0.2);
-
-    /* 👇 线的宽度：比如 80%，或者你想固定成 300px 也行 👇 */
-    width: 400px;
-
-    /* 👇 左右居中，或者改左边的 margin 让它靠左 👇 */
-    margin: -30px 0px 20px 730px;
-}
-
 .overview-header {
     display: flex;
     justify-content: space-between;
