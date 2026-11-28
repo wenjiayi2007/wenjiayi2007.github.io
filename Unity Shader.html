@@ -264,7 +264,8 @@ Shader "Unlit/Chapter5-NewUnlitShader 2" {
                 // 8. 可视化顶点颜色
 //              o.color = v.color;
 
-                return o; // 局部变量o（v2f类型）的值作为函数vert（v2f类型）的返回值
+                // 局部变量o（v2f类型）的值作为函数vert（v2f类型）的返回值
+                return o; 
                 }
 
             // 光栅会对三个顶点的每一个成员做线性插值计算，生成三角形内部每一个像素对应的全新 v2f 实例，这个新实例名字叫i。
@@ -428,7 +429,6 @@ Shader "Unlit/Chapter6-DiffusePixelLevel"
                 fixed3 color = ambient + diffuse;
                 return fixed4(color, 1.0);
             }
-
             ENDCG
         }
     }
@@ -455,7 +455,7 @@ Shader "Unlit/Chapter6-HalfLambert"
     {
         Pass
         {
-            Tags {"LightMode"="ForwardBase"}
+            Tags { "LightMode"="ForwardBase" }
 
             CGPROGRAM
 
@@ -1418,7 +1418,7 @@ Shader "Unlit/Chapter8-AlphaBlend"
 
         // Queue ：渲染队列，透明度混合
         // RenderType ：让 unity 把这个 shader 归入到提前定义的组 Transparent，指明这是一个使用了透明度混合的 shader
-        Tags {"Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent"}
+        Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" }
 
         Pass
         {
@@ -1832,19 +1832,17 @@ Shader "Unlit/Chapter8-AlphaBlendZWrite"
                 <span class="arrow">▼</span>
             </h2>
             <div class="collapse-body collapsed">
+                <!-- 下面为一个小标题内容 -->
                 <img src="images/Chapter9.png" alt="预览" style="max-width:100%;">
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        1. 让不透明物体投射阴影
+                        1. 前向渲染-处理不同光源类型
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
+                        <img src="images/Chapter9-ForwardRendering.png" alt="预览" style="max-width:100%;">
                         <pre><code>// Upgrade NOTE: replaced '_LightMatrix0' with 'unity_WorldToLight'
-
-// Upgrade NOTE: replaced '_LightMatrix0' with 'unity_WorldToLight'
-
-// Upgrade NOTE: replaced '_LightMatrix0' with 'unity_WorldToLight'
 
 Shader "Unlit/Chapter9-ForwardRendering"
 {
@@ -1856,15 +1854,22 @@ Shader "Unlit/Chapter9-ForwardRendering"
     }
     SubShader
     {
-        Tags{"RenderType"="Opaque"}
+        Tags{ "RenderType"="Opaque" }
 
+        // Base Pass
+        // 前向渲染，一个 shader 通常定义一个 Base Pass；双面渲染等情况，可以定义多次
+        // 一个 Base Pass 仅会执行一次
         Pass
         {
+            // 设置好项目/摄像机的渲染路径后，在 Pass 中使用标签来指定该 Pass 使用的渲染路径
+            // 该 Pass 使用前向渲染路径中的 ForwardBase 路径
+            // 计算环境光、最重要的平行光、逐顶点/ SH 光源和 Lightmaps
             Tags { "LightMode"="ForwardBase" }
 
             CGPROGRAM
 
-            #pragma multi_compile_fwdbase //保证在 shader 中使用光照衰减等光照变量可以被正确赋值
+            // 保证在相关的 Pass 中得到正确的光照变量，如光照衰减值
+            #pragma multi_compile_fwdbase
 
             #pragma vertex vert
             #pragma fragment frag
@@ -1901,27 +1906,41 @@ Shader "Unlit/Chapter9-ForwardRendering"
 
             fixed4 frag (v2f i) : SV_Target
             {
-                fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;  //环境光计算一次，后面的 Additional Pass 不计算环境光 （自发光也是）
-                fixed3 worldNormal = normalize(i.worldNormal);     //vert：只负责把法线转到世界空间； 光栅化插值：三角形三个顶点的数据，平滑插值到每一个像素，向量长度被改变； frag：拿到插值后的法线，先归一，再去点乘
+                fixed3 worldNormal = normalize(i.worldNormal);
                 fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
-                fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));  //Base Pass 处理的逐像素光源类型一定是平行光（如果有多个平行光，最亮的平行光逐像素处理，其他平行光逐顶点或者在 Additional Pass 逐像素）
+
+                fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+                fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));
+
                 fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
                 fixed3 halfDir = normalize(worldLightDir + viewDir);
                 fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
-                fixed atten = 1.0;  //平行光可以认为是没有衰减的
+
+                // 平行光没有衰减
+                fixed atten = 1.0;
 
                 return fixed4(ambient + (diffuse + specular) * atten, 1.0);
             }
             ENDCG
         }
+
+        // Additional Pass
+        // 前向渲染，一个 shader 通常定义一个 Additional Pass
+        // 一个 Additional Pass 会根据影响该物体的其他逐像素光源的数目被多次调用，每个逐像素光源会执行一次 Additional Pass
         Pass
         {
-            Tags {"LightMode"="ForwardAdd"}
+            // 该 Pass 使用前向渲染路径中的 ForwardAdd 路径
+            // 计算额外的逐像素光源，每个 Pass 对应一个光源
+            Tags { "LightMode"="ForwardAdd" }
 
-            Blend One One  //使用 Blend 命令开启和设置了混合模式，Additional Pass 计算得到的光照结果可以在帧缓存中与之前的光照结果进行叠加；否则会覆盖
+            // 开启和设置了混合模式，每个 Additional Pass 可以与上一次的光照结果在帧缓存中进行叠加；否则会覆盖
+            // 可以设置成 Unity 支持的任何混合系数，如 Blend SrcAlpha One
+            Blend One One
 
             CGPROGRAM
 
+            // 保证在相关的 Pass 中得到正确的光照变量，如光照衰减值
             #pragma multi_compile_fwdadd
 
             #pragma vertex vert
@@ -1960,32 +1979,47 @@ Shader "Unlit/Chapter9-ForwardRendering"
 
             fixed4 frag (v2f i) : SV_Target
             {
-                fixed3 worldNormal = normalize(i.worldNormal);     //vert：只负责把法线转到世界空间； 光栅化插值：三角形三个顶点的数据，平滑插值到每一个像素，向量长度被改变； frag：拿到插值后的法线，先归一，再去点乘
+                fixed3 worldNormal = normalize(i.worldNormal);
                
-                #ifdef USING_DIRECTIONAL_LIGHT  //通过使用 #ifdef 指令判断是否定义了 USING_DIRECTIONAL_LIGHT ， 判断当前处理的逐像素光源的类型
-                    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);  //平行光，光源方向直接由 _WorldSpaceLightPos0.xyz 得到
-                #else    //点光源或聚光灯，_WorldSpaceLightPos0.xyz 表示的是世界空间下的光源位置，减去世界空间下的顶点位置得到光源方向
+                // 判断当前处理的逐像素光源的类型
+                #ifdef USING_DIRECTIONAL_LIGHT
+                    // 平行光，Unity 的底层渲染引擎就会定义 USING_DIRECTIONAL_LIGHT
+                    // _WorldSpaceLightPos0.xyz 表示平行光的光源方向
+                    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);
+                #else
+                    // 点光源或聚光灯
+                    // _WorldSpaceLightPos0.xyz 表示世界空间下的光源位置，减去世界空间下的顶点位置得到光源方向
                     fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz - i.worldPos.xyz);
                 #endif
 
                 fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));
+
                 fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
                 fixed3 halfDir = normalize(worldLightDir + viewDir);
                 fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
                 
                 #ifdef USING_DIRECTIONAL_LIGHT
-					fixed atten = 1.0;  //平行光衰减值为 1
-				#else   //其他光源类型，可以使用数学表达式来计算衰减（计算量大），这里使用一张纹理作为查找表，以在片元着色器中得到光源的衰减
-					#if defined (POINT)   //得到光源空间下的坐标，使用该坐标对衰减纹理进行采样得到衰减值
-				        float3 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1)).xyz;  //使用变换矩阵把顶点从世界空间变换到光源空间
-				        fixed atten = tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;  //dot 得到距离的平方，.rr 把这个标量复制成 float2 (r, r)作为 uv 去采样
-				    #elif defined (SPOT)   //_LightTexture0：Unity 内置的一维衰减贴图，被包装成 2D 贴图    //UNITY_ATTEN_CHANNEL：宏，一般就是 .r，取出红色通道的值作为衰减
-				        float4 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1));
-				        fixed atten = (lightCoord.z > 0) * tex2D(_LightTexture0, lightCoord.xy / lightCoord.w + 0.5).w * tex2D(_LightTextureB0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;
-				    #else    //(lightCoord.z > 0) 判断是否在聚光灯朝前的半球内（光源正面） //tex2D(_LightTexture0, lightCoord.xy / lightCoord.w + 0.5).w 角度衰减（锥角、边缘羽化）  //最后一段跟点光源一样，距离衰减
-				        fixed atten = 1.0;
-				    #endif
-				#endif
+                // 平行光没有衰减
+                    fixed atten = 1.0;
+                #else
+                // 其他光源类型，可以使用数学表达式来计算衰减（计算量大），这里使用一张纹理作为查找表
+                    #if defined (POINT)
+                    // 使用变换矩阵把顶点从世界空间变换到光源空间，使用该坐标对衰减纹理进行采样得到衰减值
+                    // dot 得到距离的平方，.rr 把这个标量复制成 float2 (r, r)
+                    // _LightTexture0：Unity 内置的一维衰减纹理，被包装成 2D 纹理
+                    // UNITY_ATTEN_CHANNEL：宏，一般就是 .r，取出红色通道的值作为衰减
+                    // tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL ：距离衰减
+                        float3 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1)).xyz;
+                        fixed atten = tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;
+                    #elif defined (SPOT)
+                    // (lightCoord.z > 0) ：判断是否在聚光灯朝前的半球内（光源正面）
+                    // tex2D(_LightTexture0, lightCoord.xy / lightCoord.w + 0.5).w ：角度衰减（锥角、边缘羽化）
+                        float4 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1));
+                        fixed atten = (lightCoord.z > 0) * tex2D(_LightTexture0, lightCoord.xy / lightCoord.w + 0.5).w * tex2D(_LightTextureB0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;
+                    #else
+                        fixed atten = 1.0;
+                    #endif
+                #endif
 
                 return fixed4((diffuse + specular) * atten, 1.0);
             }
@@ -1997,168 +2031,172 @@ Shader "Unlit/Chapter9-ForwardRendering"
 </code></pre>
                     </div>
                 </div>
+                <!-- 上面为一个小标题内容 -->
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        2. 让不透明物体接收阴影
+                        2. 让物体接收阴影
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
                         <pre><code>Shader "Unlit/Chapter9-Shadow"
 {
-    Properties
-    {
-        _Diffuse("Diffuse", Color) = (1, 1, 1, 1)
-        _Specular("Specular", Color) = (1, 1, 1, 1)
-        _Gloss("Gloss", Range(8.0, 256)) = 20
-    }
-    SubShader
-    {
-        Tags{"RenderType"="Opaque"}
+    Properties {
+		_Diffuse ("Diffuse", Color) = (1, 1, 1, 1)
+		_Specular ("Specular", Color) = (1, 1, 1, 1)
+		_Gloss ("Gloss", Range(8.0, 256)) = 20
+	}
+	SubShader {
+		Tags { "RenderType"="Opaque" }
+		
+		// Base Pass 中渲染的平行光默认是支持阴影的，如果开启了光源的阴影功能
+		Pass {
+			Tags { "LightMode"="ForwardBase" }
+		
+			CGPROGRAM
+			
+			#pragma multi_compile_fwdbase	
+			
+			#pragma vertex vert
+			#pragma fragment frag
+			
+			#include "Lighting.cginc"
+			// 内置文件，声明了计算阴影所用的宏
+			// SHADOW_COORDS 、TRANSFER_SHADOW 、SHADOW_ATTENUATION
+			#include "AutoLight.cginc"
+			
+			fixed4 _Diffuse;
+			fixed4 _Specular;
+			float _Gloss;
+			
+			struct a2v {
+				float4 vertex : POSITION;
+				float3 normal : NORMAL;
+			};
+			
+			struct v2f {
+				float4 pos : SV_POSITION;
+				float3 worldNormal : TEXCOORD0;
+				float3 worldPos : TEXCOORD1;
 
-        Pass
-        {
-            Tags { "LightMode"="ForwardBase" }
+				// 内置宏，声明一个用于对阴影纹理采样的坐标 _ShadowCoord，参数是下一个可用的插值寄存器的索引值
+				SHADOW_COORDS(2)
+			};
+			
+			v2f vert(a2v v) {
+			 	v2f o;
+			 	o.pos = UnityObjectToClipPos(v.vertex);
+			 	o.worldNormal = UnityObjectToWorldNormal(v.normal);
+			 	o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+			 	
+				// 内置宏，用于在顶点着色器计算阴影纹理坐标 _ShadowCoord
+				// 根据平台不同有差异
+				// 屏幕空间的阴影映射技术：调用内置的 ComputeScreenPos 函数来计算 _ShadowCoord
+				// 传统的阴影映射技术：把顶点坐标从模型空间变换到光源空间后存储到 _ShadowCoord
+			 	TRANSFER_SHADOW(o);
+			 	
+			 	return o;
+			}
+			
+			fixed4 frag(v2f i) : SV_Target {
+				fixed3 worldNormal = normalize(i.worldNormal);
+				fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);
+				
+				fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
 
-            CGPROGRAM
+			 	fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));
 
-            #pragma multi_compile_fwdbase 
+			 	fixed3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos.xyz);
+			 	fixed3 halfDir = normalize(worldLightDir + viewDir);
+			 	fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
 
-            #pragma vertex vert
-            #pragma fragment frag
-           
-            #include "Lighting.cginc"
-            #include "AutoLight.cginc"  //计算阴影时所用的宏都是在这个文件中声明的
-                                   //当关闭了阴影后，SHADOW_COORDS 和 TRANSFER_SHADOW 实际没有作用，而 SHADOW_ATTENUATION 会直接等同于数值 1
-            fixed4 _Diffuse;
-            fixed4 _Specular;
-            float _Gloss;
+				fixed atten = 1.0;
+				
+				// 内置宏，用于在片元着色器计算阴影值,用 _ShadowCoord 对相关纹理进行采样
+				fixed shadow = SHADOW_ATTENUATION(i);
+				
+				return fixed4(ambient + (diffuse + specular) * atten * shadow, 1.0);
+			}
+			
+			ENDCG
+		}
+	
+		// Additional Pass 中渲染的光源默认没有阴影效果
+		Pass {
+			Tags { "LightMode"="ForwardAdd" }
+			
+			Blend One One
+		
+			CGPROGRAM
+			
+			#pragma multi_compile_fwdadd
+			
+			#pragma vertex vert
+			#pragma fragment frag
+			
+			#include "Lighting.cginc"
+			#include "AutoLight.cginc"
+			
+			fixed4 _Diffuse;
+			fixed4 _Specular;
+			float _Gloss;
+			
+			struct a2v {
+				float4 vertex : POSITION;
+				float3 normal : NORMAL;
+			};
+			
+			struct v2f {
+				float4 position : SV_POSITION;
+				float3 worldNormal : TEXCOORD0;
+				float3 worldPos : TEXCOORD1;
+			};
+			
+			v2f vert(a2v v) {
+			 	v2f o;
+			 	o.position = UnityObjectToClipPos(v.vertex);
+			 	o.worldNormal = UnityObjectToWorldNormal(v.normal);
+			 	o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+			 	
+			 	return o;
+			}
+			
+			fixed4 frag(v2f i) : SV_Target {
+				fixed3 worldNormal = normalize(i.worldNormal);
 
-            struct a2v
-            {
-                float4 vertex : POSITION;
-                float3 normal : NORMAL;
-            };
-
-            struct v2f
-            {
-                float4 pos : SV_POSITION;
-                float3 worldNormal : TEXCOORD0;
-                float3 worldPos : TEXCOORD1;
-                SHADOW_COORDS(2)  //内置宏 SHADOW_COORDS，声明一个用于对阴影纹理采样的坐标，这个宏的参数需要是下一个可用的插值寄存器的索引值，这里是 2
-            };                                          //声明了一个名为 _ShadowCoord 的阴影纹理坐标变量
-
-
-            v2f vert (a2v v)
-            {
-                v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
-                o.worldNormal = UnityObjectToWorldNormal(v.normal);
-                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
-
-                TRANSFER_SHADOW(o);  //内置宏 TRANSFER_SHADOW，用于在顶点着色器中计算上一步中声明的阴影纹理坐标  
-                //通过判断是否定义了 UNITY_NO_SCREENSPACE_SHADOWS 来得到平台是否支持屏幕空间的阴影映射技术：是则调用内置的 ComputeScreenPos 函数来计算 _ShadowCoord；否则使用传统的阴影映射技术
-                return o;                                                                                //把顶点坐标从模型空间变换到光源空间后存储到 _ShadowCoord 中
-            }
-
-            fixed4 frag (v2f i) : SV_Target
-            {
-                fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz; 
-                fixed3 worldNormal = normalize(i.worldNormal); 
-                fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
-                fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));  
-                fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
-                fixed3 halfDir = normalize(worldLightDir + viewDir);
-                fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
-                fixed atten = 1.0;  
-
-                fixed shadow = SHADOW_ATTENUATION(i);  //内置宏 SHADOW_ATTENUATION，在片元着色器中计算阴影值  //使用 _ShadowCoord 对相关的纹理进行采样，得到阴影信息
-
-                return fixed4(ambient + (diffuse + specular) * atten * shadow, 1.0);
-            }
-            ENDCG
-        }
-        Pass
-        {
-            Tags {"LightMode"="ForwardAdd"}
-
-            Blend One One 
-
-            CGPROGRAM
-
-            #pragma multi_compile_fwdadd
-
-            #pragma vertex vert
-            #pragma fragment frag
-           
-            #include "Lighting.cginc"
-            #include "AutoLight.cginc"
-
-            fixed4 _Diffuse;
-            fixed4 _Specular;
-            float _Gloss;
-
-            struct a2v
-            {
-                float4 vertex : POSITION;
-                float3 normal : NORMAL;
-            };
-
-            struct v2f
-            {
-                float4 pos : SV_POSITION;
-                float3 worldNormal : TEXCOORD0;
-                float3 worldPos : TEXCOORD1;
-            };
-
-
-            v2f vert (a2v v)
-            {
-                v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
-                o.worldNormal = UnityObjectToWorldNormal(v.normal);
-                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
-
-                return o;
-            }
-
-            fixed4 frag (v2f i) : SV_Target
-            {
-                fixed3 worldNormal = normalize(i.worldNormal); 
-               
-                #ifdef USING_DIRECTIONAL_LIGHT  
-                    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);  
-                #else    
-                    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz - i.worldPos.xyz);
-                #endif
-
-                fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));
-                fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
-                fixed3 halfDir = normalize(worldLightDir + viewDir);
-                fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
-                
-                #ifdef USING_DIRECTIONAL_LIGHT
-					fixed atten = 1.0;  
-				#else  
-					#if defined (POINT)  
-				        float3 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1)).xyz; 
-				        fixed atten = tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL; 
-				    #elif defined (SPOT) 
-				        float4 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1));
-				        fixed atten = (lightCoord.z > 0) * tex2D(_LightTexture0, lightCoord.xy / lightCoord.w + 0.5).w * tex2D(_LightTextureB0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;
-				    #else 
-				        fixed atten = 1.0;
-				    #endif
+				#ifdef USING_DIRECTIONAL_LIGHT
+					fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);
+				#else
+					fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz - i.worldPos.xyz);
 				#endif
 
-                return fixed4((diffuse + specular) * atten, 1.0);
-            }
-            ENDCG
-        }
-    }
-    Fallback "Specular"
-}
-</code></pre>
+			 	fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));
+
+			 	fixed3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos.xyz);
+			 	fixed3 halfDir = normalize(worldLightDir + viewDir);
+			 	fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
+
+                #ifdef USING_DIRECTIONAL_LIGHT
+                    fixed atten = 1.0;
+                #else
+                    #if defined (POINT)
+                        float3 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1)).xyz;
+                        fixed atten = tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;
+                    #elif defined (SPOT)
+                        float4 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1));
+                        fixed atten = (lightCoord.z > 0) * tex2D(_LightTexture0, lightCoord.xy / lightCoord.w + 0.5).w * tex2D(_LightTextureB0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;
+                    #else
+                        fixed atten = 1.0;
+                    #endif
+                #endif
+			 	
+				return fixed4((diffuse + specular) * atten, 1.0);
+			}
+			ENDCG
+		}
+	}
+	FallBack "Specular"
+}</code></pre>
                     </div>
                 </div>
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
@@ -2178,7 +2216,7 @@ Shader "Unlit/Chapter9-ForwardRendering"
     }
     SubShader
     {
-        Tags{"RenderType"="Opaque"}
+        Tags{ "RenderType"="Opaque" }
 
         Pass
         {
@@ -2187,69 +2225,6 @@ Shader "Unlit/Chapter9-ForwardRendering"
             CGPROGRAM
 
             #pragma multi_compile_fwdbase 
-
-            #pragma vertex vert
-            #pragma fragment frag
-           
-            #include "Lighting.cginc"
-            #include "AutoLight.cginc"  //计算阴影时所用的宏都是在这个文件中声明的
-                                   //当关闭了阴影后，SHADOW_COORDS 和 TRANSFER_SHADOW 实际没有作用，而 SHADOW_ATTENUATION 会直接等同于数值 1
-            fixed4 _Diffuse;
-            fixed4 _Specular;
-            float _Gloss;
-
-            struct a2v
-            {
-                float4 vertex : POSITION;
-                float3 normal : NORMAL;
-            };
-
-            struct v2f
-            {
-                float4 pos : SV_POSITION;
-                float3 worldNormal : TEXCOORD0;
-                float3 worldPos : TEXCOORD1;
-                SHADOW_COORDS(2)  //内置宏 SHADOW_COORDS，声明一个用于对阴影纹理采样的坐标，这个宏的参数需要是下一个可用的插值寄存器的索引值，这里是 2
-            };                                          //声明了一个名为 _ShadowCoord 的阴影纹理坐标变量
-
-
-            v2f vert (a2v v)
-            {
-                v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
-                o.worldNormal = UnityObjectToWorldNormal(v.normal);
-                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
-
-                TRANSFER_SHADOW(o);  //内置宏 TRANSFER_SHADOW，用于在顶点着色器中计算上一步中声明的阴影纹理坐标  
-                //通过判断是否定义了 UNITY_NO_SCREENSPACE_SHADOWS 来得到平台是否支持屏幕空间的阴影映射技术：是则调用内置的 ComputeScreenPos 函数来计算 _ShadowCoord；否则使用传统的阴影映射技术
-                return o;                                                                                //把顶点坐标从模型空间变换到光源空间后存储到 _ShadowCoord 中
-            }
-
-            fixed4 frag (v2f i) : SV_Target
-            {
-                fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz; 
-                fixed3 worldNormal = normalize(i.worldNormal); 
-                fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
-                fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));  
-                fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
-                fixed3 halfDir = normalize(worldLightDir + viewDir);
-                fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
-
-                UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);  //unity 内置（AutoLight.cginc）的宏，将光照衰减和阴影值相乘后的结果存储到第一个参数中，会帮我们声明 atten 这个变量
-                        //第二个参数是结构体 v2f，会传递给 SHADOW_ATTENUATION，用来计算阴影值。//第三个参数是世界空间的坐标，用于计算光源空间下的坐标，再对光照衰减纹理采样来得到光照衰减
-                return fixed4(ambient + (diffuse + specular) * atten, 1.0);
-            }
-            ENDCG
-        }
-        Pass
-        {
-            Tags {"LightMode"="ForwardAdd"}
-
-            Blend One One 
-
-            CGPROGRAM
-
-            #pragma multi_compile_fwdadd  //用 #pragma_multi_compile_fwdadd_fullshadows 替换，unity 会为 Additional Pass 中的这些额外逐像素光源计算阴影，并传递给 shader
 
             #pragma vertex vert
             #pragma fragment frag
@@ -2272,6 +2247,8 @@ Shader "Unlit/Chapter9-ForwardRendering"
                 float4 pos : SV_POSITION;
                 float3 worldNormal : TEXCOORD0;
                 float3 worldPos : TEXCOORD1;
+
+                SHADOW_COORDS(2)
             };
 
 
@@ -2282,52 +2259,111 @@ Shader "Unlit/Chapter9-ForwardRendering"
                 o.worldNormal = UnityObjectToWorldNormal(v.normal);
                 o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
 
+                TRANSFER_SHADOW(o)
+
                 return o;
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
-                fixed3 worldNormal = normalize(i.worldNormal); 
-               
-                #ifdef USING_DIRECTIONAL_LIGHT  
-                    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz);  
-                #else    
-                    fixed3 worldLightDir = normalize(_WorldSpaceLightPos0.xyz - i.worldPos.xyz);
-                #endif
+                fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz; 
 
-                fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));
+                fixed3 worldNormal = normalize(i.worldNormal); 
+                fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+                fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));  
+
                 fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
                 fixed3 halfDir = normalize(worldLightDir + viewDir);
                 fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
-                
-                #ifdef USING_DIRECTIONAL_LIGHT
-					fixed atten = 1.0;  
-				#else  
-					#if defined (POINT)  
-				        float3 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1)).xyz; 
-				        fixed atten = tex2D(_LightTexture0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL; 
-				    #elif defined (SPOT) 
-				        float4 lightCoord = mul(unity_WorldToLight, float4(i.worldPos, 1));
-				        fixed atten = (lightCoord.z > 0) * tex2D(_LightTexture0, lightCoord.xy / lightCoord.w + 0.5).w * tex2D(_LightTextureB0, dot(lightCoord, lightCoord).rr).UNITY_ATTEN_CHANNEL;
-				    #else 
-				        fixed atten = 1.0;
-				    #endif
-				#endif
 
-                return fixed4((diffuse + specular) * atten, 1.0);
+                // unity 内置（AutoLight.cginc）的宏，会帮我们声明 atten 这个变量
+                // 第一个参数：光照衰减和阴影值相乘后的结果
+                // 第二个参数：结构体 v2f，会传递给 SHADOW_ATTENUATION，用来采样得到阴影值；SHADOW_ATTENUATION(i)
+                // 第三个参数：世界空间的坐标，用于计算光源空间下的坐标，对光照衰减纹理采样来得到光照衰减
+                UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+
+                return fixed4(ambient + (diffuse + specular) * atten, 1.0);
+            }
+            ENDCG
+        }
+
+        Pass
+        {
+            Tags { "LightMode"="ForwardAdd" }
+
+            Blend One One 
+
+            CGPROGRAM
+
+            #pragma multi_compile_fwdadd
+            // 使用编译指令为点光源和聚光灯开启阴影效果
+//			#pragma multi_compile_fwdadd_fullshadows
+
+            #pragma vertex vert
+            #pragma fragment frag
+           
+            #include "Lighting.cginc"
+            #include "AutoLight.cginc"
+
+            fixed4 _Diffuse;
+            fixed4 _Specular;
+            float _Gloss;
+
+            struct a2v
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+            };
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float3 worldNormal : TEXCOORD0;
+                float3 worldPos : TEXCOORD1;
+
+                SHADOW_COORDS(2)
+            };
+
+
+            v2f vert (a2v v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.worldNormal = UnityObjectToWorldNormal(v.normal);
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+
+                TRANSFER_SHADOW(o);
+
+                return o;
+            }
+
+            fixed4 frag (v2f i) : SV_Target
+            {
+                fixed3 worldNormal = normalize(i.worldNormal);
+				fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+				
+			 	fixed3 diffuse = _LightColor0.rgb * _Diffuse.rgb * max(0, dot(worldNormal, worldLightDir));
+
+			 	fixed3 viewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
+			 	fixed3 halfDir = normalize(worldLightDir + viewDir);
+			 	fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(worldNormal, halfDir)), _Gloss);
+                
+                // 使用 UNITY_LIGHT_ATTENUATION，统一 Base Pass 和 Additional Pass 的代码
+                UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+			 	
+				return fixed4((diffuse + specular) * atten, 1.0);
             }
             ENDCG
         }
     }
     Fallback "Specular"
-}
-</code></pre>
+}</code></pre>
                     </div>
                 </div>
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        4.透明度测试-阴影
+                        4. 透明度测试-阴影
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2341,7 +2377,7 @@ Shader "Unlit/Chapter9-ForwardRendering"
     }
     SubShader
     {
-        Tags {"Queue"="AlphaTest" "IgnoreProjector"="True" "RenderType"="TransparentCutout"}
+        Tags { "Queue"="AlphaTest" "IgnoreProjector"="True" "RenderType"="TransparentCutout" }
 
         Pass
         {
@@ -2358,7 +2394,7 @@ Shader "Unlit/Chapter9-ForwardRendering"
             fixed4 _Color;
             sampler2D _MainTex;
             float4 _MainTex_ST;
-            fixed _Cutoff; //Cutoff 的范围在 [0,1]，使用 fixed
+            fixed _Cutoff;
 
             struct a2v
             {
@@ -2373,6 +2409,7 @@ Shader "Unlit/Chapter9-ForwardRendering"
                 float3 worldNormal : TEXCOORD0;
                 float3 worldPos : TEXCOORD1;
                 float2 uv : TEXCOORD2;
+
                 SHADOW_COORDS(3)
             };
 
@@ -2385,6 +2422,7 @@ Shader "Unlit/Chapter9-ForwardRendering"
                 o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
 
                 TRANSFER_SHADOW(o);
+
                 return o;
             }
 
@@ -2394,11 +2432,11 @@ Shader "Unlit/Chapter9-ForwardRendering"
                 fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
 
                 fixed4 texColor = tex2D(_MainTex, i.uv);
-
                 clip (texColor.a - _Cutoff);
 
                 fixed3 albedo = texColor.rgb * _Color.rgb;
                 fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+
                 fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(worldNormal, worldLightDir));
 
                 UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
@@ -2408,17 +2446,17 @@ Shader "Unlit/Chapter9-ForwardRendering"
             ENDCG
         }
     }
-    //如果只有 VerteLit，镂空部分仍然有阴影，因为 VertexLit 中提供的 ShadowCaster 这个 Pass 没有进行透明度测试的计算，会把整个物体的深度信息渲染到深度图和阴影映射纹理中
+    // 如果只 Fallback "VertexLit"，镂空部分仍然有阴影
+    // 因为 VertexLit 中提供的 ShadowCaster 这个 Pass 没有进行透明度测试的计算
+    // 会把整个物体的深度信息渲染到深度图和阴影映射纹理中
     Fallback "Transparent/Cutout/VertexLit"
-}
-
-</code></pre>
+}</code></pre>
                     </div>
                 </div>
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        5.透明度混合-阴影
+                        5. 透明度混合-阴影
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2439,7 +2477,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
 
         Pass
         {
-            Tags {"LightMode"="ForwardBase"}
+            Tags { "LightMode"="ForwardBase" }
 
             ZWrite Off
             Blend SrcAlpha OneMinusSrcAlpha
@@ -2472,6 +2510,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 float3 worldNormal : TEXCOORD0;
                 float3 worldPos : TEXCOORD1;
                 float2 uv : TEXCOORD2;
+
                 SHADOW_COORDS(3)
             };
 
@@ -2494,7 +2533,6 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
 
                 fixed4 texColor = tex2D(_MainTex, i.uv);
-
                 fixed3 albedo = texColor.rgb * _Color.rgb;
 
                 fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
@@ -2508,33 +2546,392 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
             ENDCG
         }
     }
-    Fallback "Transparent/VertexLit" //此时没有阴影，因为透明度混合关闭了深度写入
-    //Fallback "VertexLit" 此时强制生成了阴影
-    //平面的阴影投射到了半透明的立方体上，但它不会再穿透立方体把阴影投射到下方的平面上，这其实是不正确的
-    //同时，立方体也可以把自身的阴影投射到下面的平面上
-}
-</code></pre>
+    // 没有阴影，因为透明度混合关闭了深度写入
+    Fallback "Transparent/VertexLit"
+
+    // Fallback VertexLit、Diffuse 这些不透明物体使用的 Unity Shader 强制生成阴影
+    // 平面的阴影投射到了半透明的立方体上，但它不会再穿透立方体把阴影投射到下方的平面上，这其实是不正确的
+    // 同时，立方体也可以把自身的阴影投射到下面的平面上
+}</code></pre>
                     </div>
                 </div>
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        6.漫反射-标准
+                        6. 漫反射-标准
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
-                        <pre><code>这里放代码</code></pre>
+                        <pre><code>// Upgrade NOTE: replaced '_Object2World' with 'unity_ObjectToWorld'
+// Upgrade NOTE: replaced 'mul(UNITY_MATRIX_MVP,*)' with 'UnityObjectToClipPos(*)'
+
+Shader "Unlit/BumpedDiffuse"
+{
+	Properties {
+		_Color ("Color Tint", Color) = (1, 1, 1, 1)
+		_MainTex ("Main Tex", 2D) = "white" {}
+		_BumpMap ("Normal Map", 2D) = "bump" {}
+	}
+	SubShader {
+		Tags { "RenderType"="Opaque" "Queue"="Geometry"}
+
+		Pass { 
+			Tags { "LightMode"="ForwardBase" }
+		
+			CGPROGRAM
+			
+			#pragma multi_compile_fwdbase
+			
+			#pragma vertex vert
+			#pragma fragment frag
+			
+			#include "Lighting.cginc"
+			#include "AutoLight.cginc"
+			
+			fixed4 _Color;
+			sampler2D _MainTex;
+			float4 _MainTex_ST;
+			sampler2D _BumpMap;
+			float4 _BumpMap_ST;
+			
+			struct a2v {
+				float4 vertex : POSITION;
+				float3 normal : NORMAL;
+				float4 tangent : TANGENT;
+				float4 texcoord : TEXCOORD0;
+			};
+			
+			struct v2f {
+				float4 pos : SV_POSITION;
+				float4 uv : TEXCOORD0;
+				float4 TtoW0 : TEXCOORD1;  
+				float4 TtoW1 : TEXCOORD2;  
+				float4 TtoW2 : TEXCOORD3;
+
+				SHADOW_COORDS(4)
+			};
+			
+			v2f vert(a2v v) {
+				v2f o;
+				o.pos = UnityObjectToClipPos(v.vertex);
+				
+				o.uv.xy = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+				o.uv.zw = v.texcoord.xy * _BumpMap_ST.xy + _BumpMap_ST.zw;
+				
+				float3 worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;  
+				fixed3 worldNormal = UnityObjectToWorldNormal(v.normal);  
+				fixed3 worldTangent = UnityObjectToWorldDir(v.tangent.xyz);  
+				fixed3 worldBinormal = cross(worldNormal, worldTangent) * v.tangent.w; 
+				
+				o.TtoW0 = float4(worldTangent.x, worldBinormal.x, worldNormal.x, worldPos.x);
+				o.TtoW1 = float4(worldTangent.y, worldBinormal.y, worldNormal.y, worldPos.y);
+				o.TtoW2 = float4(worldTangent.z, worldBinormal.z, worldNormal.z, worldPos.z);  
+				
+				TRANSFER_SHADOW(o);
+				
+				return o;
+			}
+			
+			fixed4 frag(v2f i) : SV_Target {
+				float3 worldPos = float3(i.TtoW0.w, i.TtoW1.w, i.TtoW2.w);
+				fixed3 lightDir = normalize(UnityWorldSpaceLightDir(worldPos));
+				fixed3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+				
+				fixed3 bump = UnpackNormal(tex2D(_BumpMap, i.uv.zw));
+				bump = normalize(half3(dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)));
+				
+				fixed3 albedo = tex2D(_MainTex, i.uv.xy).rgb * _Color.rgb;
+				
+				fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+			
+			 	fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(bump, lightDir));
+				
+				UNITY_LIGHT_ATTENUATION(atten, i, worldPos);
+				
+				return fixed4(ambient + diffuse * atten, 1.0);
+			}
+			ENDCG
+		}
+		
+		Pass { 
+			Tags { "LightMode"="ForwardAdd" }
+			
+			Blend One One
+		
+			CGPROGRAM
+			
+			#pragma multi_compile_fwdadd
+//			#pragma multi_compile_fwdadd_fullshadows
+			
+			#pragma vertex vert
+			#pragma fragment frag
+			
+			#include "Lighting.cginc"
+			#include "AutoLight.cginc"
+			
+			fixed4 _Color;
+			sampler2D _MainTex;
+			float4 _MainTex_ST;
+			sampler2D _BumpMap;
+			float4 _BumpMap_ST;
+			
+			struct a2v {
+				float4 vertex : POSITION;
+				float3 normal : NORMAL;
+				float4 tangent : TANGENT;
+				float4 texcoord : TEXCOORD0;
+			};
+			
+			struct v2f {
+				float4 pos : SV_POSITION;
+				float4 uv : TEXCOORD0;
+				float4 TtoW0 : TEXCOORD1;  
+				float4 TtoW1 : TEXCOORD2;  
+				float4 TtoW2 : TEXCOORD3;
+
+				SHADOW_COORDS(4)
+			};
+			
+			v2f vert(a2v v) {
+				v2f o;
+				o.pos = UnityObjectToClipPos(v.vertex);
+				
+				o.uv.xy = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+				o.uv.zw = v.texcoord.xy * _BumpMap_ST.xy + _BumpMap_ST.zw;
+				
+				float3 worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;  
+				fixed3 worldNormal = UnityObjectToWorldNormal(v.normal);  
+				fixed3 worldTangent = UnityObjectToWorldDir(v.tangent.xyz);  
+				fixed3 worldBinormal = cross(worldNormal, worldTangent) * v.tangent.w; 
+				
+				o.TtoW0 = float4(worldTangent.x, worldBinormal.x, worldNormal.x, worldPos.x);
+				o.TtoW1 = float4(worldTangent.y, worldBinormal.y, worldNormal.y, worldPos.y);
+				o.TtoW2 = float4(worldTangent.z, worldBinormal.z, worldNormal.z, worldPos.z);  
+				
+				TRANSFER_SHADOW(o);
+				
+				return o;
+			}
+			
+			fixed4 frag(v2f i) : SV_Target {
+				float3 worldPos = float3(i.TtoW0.w, i.TtoW1.w, i.TtoW2.w);
+				fixed3 lightDir = normalize(UnityWorldSpaceLightDir(worldPos));
+				fixed3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+				
+				fixed3 bump = UnpackNormal(tex2D(_BumpMap, i.uv.zw));
+				bump = normalize(half3(dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)));
+				
+				fixed3 albedo = tex2D(_MainTex, i.uv.xy).rgb * _Color.rgb;
+				
+			 	fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(bump, lightDir));
+				
+				UNITY_LIGHT_ATTENUATION(atten, i, worldPos);
+				
+				return fixed4(diffuse * atten, 1.0);
+			}
+			ENDCG
+		}
+	} 
+	FallBack "Diffuse"
+}</code></pre>
                     </div>
                 </div>
 
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        7.高光反射-标准
+                        7. 高光反射-标准
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
-                        <pre><code>这里放代码</code></pre>
+                        <pre><code>// Upgrade NOTE: replaced '_Object2World' with 'unity_ObjectToWorld'
+// Upgrade NOTE: replaced 'mul(UNITY_MATRIX_MVP,*)' with 'UnityObjectToClipPos(*)'
+
+Shader "Unlit/BumpedSpecular"
+{
+	Properties {
+		_Color ("Color Tint", Color) = (1, 1, 1, 1)
+		_MainTex ("Main Tex", 2D) = "white" {}
+		_BumpMap ("Normal Map", 2D) = "bump" {}
+		_Specular ("Specular Color", Color) = (1, 1, 1, 1)
+		_Gloss ("Gloss", Range(8.0, 256)) = 20
+	}
+	SubShader {
+		Tags { "RenderType"="Opaque" "Queue"="Geometry" }
+		
+		Pass { 
+			Tags { "LightMode"="ForwardBase" }
+		
+			CGPROGRAM
+			
+			#pragma multi_compile_fwdbase	
+			
+			#pragma vertex vert
+			#pragma fragment frag
+			
+			#include "UnityCG.cginc"
+			#include "Lighting.cginc"
+			#include "AutoLight.cginc"
+			
+			fixed4 _Color;
+			sampler2D _MainTex;
+			float4 _MainTex_ST;
+			sampler2D _BumpMap;
+			float4 _BumpMap_ST;
+			fixed4 _Specular;
+			float _Gloss;
+			
+			struct a2v {
+				float4 vertex : POSITION;
+				float3 normal : NORMAL;
+				float4 tangent : TANGENT;
+				float4 texcoord : TEXCOORD0;
+			};
+			
+			struct v2f {
+				float4 pos : SV_POSITION;
+				float4 uv : TEXCOORD0;
+				float4 TtoW0 : TEXCOORD1;  
+                float4 TtoW1 : TEXCOORD2;  
+                float4 TtoW2 : TEXCOORD3; 
+
+				SHADOW_COORDS(4)
+			};
+			
+			v2f vert(a2v v) {
+			 	v2f o;
+			 	o.pos = UnityObjectToClipPos(v.vertex);
+			 
+			 	o.uv.xy = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+			 	o.uv.zw = v.texcoord.xy * _BumpMap_ST.xy + _BumpMap_ST.zw;
+
+				TANGENT_SPACE_ROTATION;
+				
+				float3 worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;  
+                fixed3 worldNormal = UnityObjectToWorldNormal(v.normal);  
+                fixed3 worldTangent = UnityObjectToWorldDir(v.tangent.xyz);  
+                fixed3 worldBinormal = cross(worldNormal, worldTangent) * v.tangent.w; 
+                
+                o.TtoW0 = float4(worldTangent.x, worldBinormal.x, worldNormal.x, worldPos.x);  
+                o.TtoW1 = float4(worldTangent.y, worldBinormal.y, worldNormal.y, worldPos.y);  
+                o.TtoW2 = float4(worldTangent.z, worldBinormal.z, worldNormal.z, worldPos.z);  
+  				
+  				TRANSFER_SHADOW(o);
+			 	
+			 	return o;
+			}
+			
+			fixed4 frag(v2f i) : SV_Target {
+				float3 worldPos = float3(i.TtoW0.w, i.TtoW1.w, i.TtoW2.w);
+				fixed3 lightDir = normalize(UnityWorldSpaceLightDir(worldPos));
+				fixed3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+				
+				fixed3 bump = UnpackNormal(tex2D(_BumpMap, i.uv.zw));
+				bump = normalize(half3(dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)));
+
+				fixed3 albedo = tex2D(_MainTex, i.uv.xy).rgb * _Color.rgb;
+				
+				fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+				
+			 	fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(bump, lightDir));
+			 	
+			 	fixed3 halfDir = normalize(lightDir + viewDir);
+			 	fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(bump, halfDir)), _Gloss);
+			
+				UNITY_LIGHT_ATTENUATION(atten, i, worldPos);
+
+				return fixed4(ambient + (diffuse + specular) * atten, 1.0);
+			}
+			ENDCG
+		}
+		
+		Pass { 
+			Tags { "LightMode"="ForwardAdd" }
+			
+			Blend One One
+		
+			CGPROGRAM
+			
+			#pragma multi_compile_fwdadd
+//			#pragma multi_compile_fwdadd_fullshadows
+			
+			#pragma vertex vert
+			#pragma fragment frag
+			
+			#include "Lighting.cginc"
+			#include "AutoLight.cginc"
+			
+			fixed4 _Color;
+			sampler2D _MainTex;
+			float4 _MainTex_ST;
+			sampler2D _BumpMap;
+			float4 _BumpMap_ST;
+			float _BumpScale;
+			fixed4 _Specular;
+			float _Gloss;
+			
+			struct a2v {
+				float4 vertex : POSITION;
+				float3 normal : NORMAL;
+				float4 tangent : TANGENT;
+				float4 texcoord : TEXCOORD0;
+			};
+			
+			struct v2f {
+				float4 pos : SV_POSITION;
+				float4 uv : TEXCOORD0;
+				float4 TtoW0 : TEXCOORD1;  
+                float4 TtoW1 : TEXCOORD2;  
+                float4 TtoW2 : TEXCOORD3;
+
+				SHADOW_COORDS(4)
+			};
+			
+			v2f vert(a2v v) {
+			 	v2f o;
+			 	o.pos = UnityObjectToClipPos(v.vertex);
+			 
+			 	o.uv.xy = v.texcoord.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+			 	o.uv.zw = v.texcoord.xy * _BumpMap_ST.xy + _BumpMap_ST.zw;
+
+				float3 worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;  
+                fixed3 worldNormal = UnityObjectToWorldNormal(v.normal);  
+                fixed3 worldTangent = UnityObjectToWorldDir(v.tangent.xyz);  
+                fixed3 worldBinormal = cross(worldNormal, worldTangent) * v.tangent.w; 
+	
+  				o.TtoW0 = float4(worldTangent.x, worldBinormal.x, worldNormal.x, worldPos.x);
+			  	o.TtoW1 = float4(worldTangent.y, worldBinormal.y, worldNormal.y, worldPos.y);
+			  	o.TtoW2 = float4(worldTangent.z, worldBinormal.z, worldNormal.z, worldPos.z);  
+			 	
+			 	TRANSFER_SHADOW(o);
+			 	
+			 	return o;
+			}
+			
+			fixed4 frag(v2f i) : SV_Target {
+				float3 worldPos = float3(i.TtoW0.w, i.TtoW1.w, i.TtoW2.w);
+				fixed3 lightDir = normalize(UnityWorldSpaceLightDir(worldPos));
+				fixed3 viewDir = normalize(UnityWorldSpaceViewDir(worldPos));
+				
+				fixed3 bump = UnpackNormal(tex2D(_BumpMap, i.uv.zw));
+				bump = normalize(half3(dot(i.TtoW0.xyz, bump), dot(i.TtoW1.xyz, bump), dot(i.TtoW2.xyz, bump)));
+				
+				fixed3 albedo = tex2D(_MainTex, i.uv.xy).rgb * _Color.rgb;
+				
+			 	fixed3 diffuse = _LightColor0.rgb * albedo * max(0, dot(bump, lightDir));
+			 	
+			 	fixed3 halfDir = normalize(lightDir + viewDir);
+			 	fixed3 specular = _LightColor0.rgb * _Specular.rgb * pow(max(0, dot(bump, halfDir)), _Gloss);
+			
+				UNITY_LIGHT_ATTENUATION(atten, i, worldPos);
+
+				return fixed4((diffuse + specular) * atten, 1.0);
+			}
+			ENDCG
+		}
+	} 
+	FallBack "Specular"
+}</code></pre>
                     </div>
                 </div>
             </div>
@@ -2551,7 +2948,110 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        1.立方体纹理-反射
+                        1. 立方体纹理-反射
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <pre><code>Shader "Unlit/Chapter10-Reflection"
+{
+    Properties
+    {
+        _Color ("Color Tint", Color) = (1,1,1,1)
+        _ReflectColor ("Reflection Color", Color) = (1,1,1,1)
+        _ReflectAmount ("Reflect Amount", Range(0,1)) = 1
+        // 环境映射纹理
+        _Cubemap ("Reflection Cubemap", Cube) = "_skybox" {}
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
+
+        Pass
+        {
+            Tags { "LightMode"="ForwardBase" }
+
+            CGPROGRAM
+
+            #pragma multi_compile_fwdbase
+
+            #pragma vertex vert
+            #pragma fragment frag
+
+            #include "Lighting.cginc"
+            #include "AutoLight.cginc"
+
+            fixed4 _Color;
+            fixed4 _ReflectColor;
+            fixed _ReflectAmount;
+            samplerCUBE _Cubemap;
+            // 对立方体纹理采样，用的是三维纹理坐标（表示世界空间下的一个3D方向）（方向矢量），不需要 _ST
+
+            struct a2v
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+            };
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float3 worldPos : TEXCOORD0;
+                fixed3 worldNormal : TEXCOORD1;
+                // 只要写在 v2f 里的数据，硬件都会自动做插值。
+                // 片元着色器用不上 worldViewDir，这里代码冗余
+//              fixed3 worldViewDir : TEXCOORD2;
+                fixed3 worldRefl : TEXCOORD3;
+                SHADOW_COORDS(4)
+            };
+
+            v2f vert (a2v v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.worldNormal = UnityObjectToWorldNormal(v.normal);
+//              o.worldViewDir = UnityWorldSpaceViewDir(o.worldPos);
+                // CG 的 reflect 函数，计算该顶点处的反射方向
+                // -o.worldViewDir 法线方向分量相反，切线方向分量不变
+//              o.worldRefl = reflect(-o.worldViewDir, o.worldNormal);
+                o.worldRefl = reflect(-UnityWorldSpaceViewDir(o.worldPos), o.worldNormal);
+                TRANSFER_SHADOW(o);
+                return o;
+            }
+
+            fixed4 frag (v2f i) : SV_Target
+            {
+                fixed3 worldNormal = normalize(i.worldNormal);
+                fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+//              fixed3 worldViewDir = normalize(i.worldViewDir);
+
+                fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz;
+
+                fixed3 diffuse = _LightColor0.rgb * _Color.rgb * max(0, dot(worldNormal, worldLightDir));
+
+                fixed3 reflection = texCUBE(_Cubemap, i.worldRefl).rgb * _ReflectColor.rgb;
+
+                UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+
+                // lerp(a, b, t) = a * (1-t) + b * t
+                fixed3 color = ambient + lerp(diffuse, reflection, _ReflectAmount) * atten;
+
+                return fixed4(color, 1.0);
+            }
+            ENDCG
+        }
+    }
+    Fallback "Reflective/VertexLit"
+}
+</code></pre>
+                    </div>
+                </div>
+                <!-- 上面为一个小标题内容 -->
+                <!-- 下面为一个小标题内容 -->
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        2. 立方体纹理-折射
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2563,19 +3063,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        2.立方体纹理-折射
-                        <span class="arrow">▼</span>
-                    </h3>
-                    <div class="collapse-body collapsed">
-                        <pre><code>这里放代码</code></pre>
-                    </div>
-                </div>
-                <!-- 上面为一个小标题内容 -->
-                <!-- 下面为一个小标题内容 -->
-                <div class="collapse-wrap" style="margin-bottom: 20px;">
-                    <h3 class="collapse-title collapsed"
-                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        3.立方体纹理-菲涅尔反射
+                        3. 立方体纹理-菲涅尔反射
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2587,7 +3075,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        4.渲染纹理-镜子效果
+                        4. 渲染纹理-镜子效果
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2599,7 +3087,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        5.渲染纹理-玻璃效果
+                        5. 渲染纹理-玻璃效果
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2611,7 +3099,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        6.程序纹理
+                        6. 程序纹理
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2632,7 +3120,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        1.纹理动画-序列帧动画
+                        1. 纹理动画-序列帧动画
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2645,7 +3133,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        2.纹理动画-滚动的背景
+                        2. 纹理动画-滚动的背景
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2658,7 +3146,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        3.顶点动画-流动的河流
+                        3. 顶点动画-流动的河流
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2671,7 +3159,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        4.顶点动画-广告牌
+                        4. 顶点动画-广告牌
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
@@ -2684,7 +3172,7 @@ Shader "Unlit/Chapter9-AlphaBlendWithShadow"
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        5.顶点动画-流动的河流-阴影
+                        5. 顶点动画-流动的河流-阴影
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
