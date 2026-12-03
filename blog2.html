@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>You Should Bet on Me, Like I'm Apple in the 90's.</title>
+    <!-- 保留你的按钮和导航栏通用样式 -->
+    <link rel="stylesheet" href="timeline.css">
+    <!-- 引入专属文章样式 -->
+    <link rel="stylesheet" href="blog.css">
+</head>
+
+<body>
+    <div id="top-anchor"></div>
+
+    <!-- 导航栏（保持原样） -->
+    <div class="sticky-header">
+        <div class="header-left">
+            <a href="手记.html" class="back-btn"
+                style="width: 30px; height: 30px; padding: 0; justify-content: center;">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512" width="14" height="14"
+                    fill="currentColor">
+                    <path
+                        d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z" />
+                </svg>
+            </a>
+        </div>
+
+        <div class="header-right">
+            <div class="burger-menu" id="burgerBtn" onclick="toggleMenu()">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+
+            <div class="nav-menu" id="myMenu">
+                <a href="Unity Shader.html" class="back-btn">Unity Shader</a>
+                <a href="GAMES101.html" class="back-btn">GAMES101</a>
+                <a href="手记.html" class="back-btn">手记</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 回到顶部按钮（保持原样） -->
+    <a class="top-btn" id="topBtn" style="width: 30px; height: 30px; padding: 0; justify-content: center;">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512" width="14" height="14" fill="currentColor"
+            style="transform: rotate(90deg);">
+            <path
+                d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z" />
+        </svg>
+    </a>
+
+    <!-- ================= 文章主体 ================= -->
+    <div class="main-content">
+        <!-- 1. 标题 -->
+        <h1>You Should Bet on Me, <br>Like I'm Apple in the 90's.</h1>
+
+        <!-- 2. 时间 -->
+        <div class="article-date">2026-11-26</div>
+
+        <!-- 3. 正文 -->
+        <div class="article-body">
+            <p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+            </p>
+            <p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+            </p>
+            <p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+            </p>
+            <p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+            </p>
+            <p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+            </p>
+            <!-- 如果需要插图，就放这里 -->
+            <!-- <img src="images/你的图.jpg" alt="配图"> -->
+        </div>
+    </div>
+
+    <!-- 脚本（保持原样） -->
+    <script>
+        function toggleMenu() {
+            var menu = document.getElementById("myMenu");
+            var burger = document.getElementById("burgerBtn");
+            menu.classList.toggle("active");
+            burger.classList.toggle("active");
+        }
+
+        document.addEventListener('click', (e) => {
+            var menu = document.getElementById("myMenu");
+            var burger = document.getElementById("burgerBtn");
+            if (menu.classList.contains('active') && !e.target.closest('.header-right')) {
+                menu.classList.remove('active');
+                burger.classList.remove('active');
+            }
+        });
+
+        document.querySelectorAll('.nav-menu .back-btn').forEach(item => {
+            item.addEventListener('click', () => {
+                document.getElementById("myMenu").classList.remove("active");
+                document.getElementById("burgerBtn").classList.remove("active");
+            });
+        });
+
+        const topBtn = document.getElementById('topBtn');
+        if (topBtn) {
+            topBtn.addEventListener('click', () => {
+                window.scrollTo({
+                    top: 0,
+                    behavior: 'smooth'
+                });
+            });
+        }
+    </script>
+</body>
+
+</html>
