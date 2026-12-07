@@ -290,19 +290,30 @@ img {
 /* ================= 响应式设计（手机端适配） ================= */
 @media screen and (max-width: 768px) {
 
-    /* 手机端 h1 字体缩小 */
+    /* 调整手机端标题间距 */
     h1 {
         font-size: 22px;
-        /* 推荐 22px - 24px，你可以自己调 */
         margin-top: 20px;
-        /* 顺便把顶部间距也稍微缩小一点，手机上更紧凑 */
         padding-bottom: 10px;
     }
 
     h2 {
-        font-size: 18px;
-        /* 让手机端的 h2 也稍微收敛一点 */
-        margin-top: 30px;
+        font-size: 18px !important;
+        margin-top: 20px;
+        /* 从原本的 30px/40px 缩小到 20px，让上下标题靠拢一点 */
+        margin-bottom: 10px;
+        /* 稍微控制一下标题下方的距离 */
+    }
+
+    /* 👇 最关键的一步：缩小整个折叠面板的外边距 👇 */
+    .collapse-wrap {
+        margin-bottom: 25px !important;
+        /* 电脑端是 50px，手机端直接砍半 */
+    }
+
+    /* 如果你觉得内层的小标题（h3）间距也大，可以顺便加上这个 */
+    .collapse-wrap .collapse-wrap {
+        margin-bottom: 15px !important;
     }
 
     /* 显示汉堡按钮 */
