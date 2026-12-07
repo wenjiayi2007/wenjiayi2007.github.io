@@ -290,6 +290,21 @@ img {
 /* ================= 响应式设计（手机端适配） ================= */
 @media screen and (max-width: 768px) {
 
+    /* 手机端 h1 字体缩小 */
+    h1 {
+        font-size: 22px;
+        /* 推荐 22px - 24px，你可以自己调 */
+        margin-top: 20px;
+        /* 顺便把顶部间距也稍微缩小一点，手机上更紧凑 */
+        padding-bottom: 10px;
+    }
+
+    h2 {
+        font-size: 18px;
+        /* 让手机端的 h2 也稍微收敛一点 */
+        margin-top: 30px;
+    }
+
     /* 显示汉堡按钮 */
     .burger-menu {
         display: block;
