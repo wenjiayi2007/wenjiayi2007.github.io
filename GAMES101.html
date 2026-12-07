@@ -79,7 +79,7 @@
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
-                        <pre><code>Eigen::Matrix4f get_model_matrix(float rotation_angle)
+                        <pre><code class="language-cpp">Eigen::Matrix4f get_model_matrix(float rotation_angle)
 {
     Eigen::Matrix4f model = Eigen::Matrix4f::Identity();
 
@@ -105,7 +105,7 @@
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
-                        <pre><code>Eigen::Matrix4f get_projection_matrix(float eye_fov, float aspect_ratio,
+                        <pre><code class="language-cpp">Eigen::Matrix4f get_projection_matrix(float eye_fov, float aspect_ratio,
                                       float zNear, float zFar)
 {
     // Students will implement this function
@@ -188,7 +188,7 @@
             });
         });
 
-                // ================== 回到顶部逻辑 ==================
+        // ================== 回到顶部逻辑 ==================
         if (topBtn) {
             topBtn.addEventListener('click', () => {
                 window.scrollTo({
@@ -197,6 +197,35 @@
                 });
             });
         }
+    </script>
+    <script type="module">
+        import { codeToHtml } from 'https://esm.sh/shiki@3.0.0';
+
+        async function highlightCode() {
+            const blocks = document.querySelectorAll('pre code');
+
+            for (const block of blocks) {
+                const code = block.textContent;
+
+                // 自动识别语言
+                let lang = 'cpp'; // 默认设为 C++
+
+                if (code.includes('Shader "') || code.includes('CGPROGRAM') || block.className.includes('hlsl')) {
+                    lang = 'shaderlab';
+                } else if (code.includes('using UnityEngine;') || code.includes('public class')) {
+                    lang = 'csharp';
+                }
+
+                const html = await codeToHtml(code, {
+                    lang: lang,
+                    theme: 'dark-plus' // 最像 VS 的主题
+                });
+
+                block.parentElement.outerHTML = html;
+            }
+        }
+
+        highlightCode();
     </script>
 </body>
 
