@@ -106,7 +106,7 @@ Shader "Unlit/Chapter5-NewUnlitShader" {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 // v.normal 包含了顶点的法线方向
-                //法线范围 [-1,1] → 映射到 [0,1]，才能作为颜色显示，存储到 o.color 中传递给片元着色器
+                // 法线范围 [-1,1] → 映射到 [0,1]，才能作为颜色显示，存储到 o.color 中传递给片元着色器
                 o.color = v.normal * 0.5 + fixed3(0.5, 0.5, 0.5);
                 return o;
             }
@@ -137,9 +137,9 @@ Shader "Unlit/Chapter5-NewUnlitShader" {
     }
     SubShader
     {
-        //标记这是不透明物体,后期渲染有用
+        // 标记这是不透明物体,后期渲染有用
 //      Tags { "RenderType"="Opaque" }  
-        //这个 SubShader 只在 LOD 值≥100的时候启用，现在用的模型没有配置 LOD Group，永远用最高 LOD
+        // 这个 SubShader 只在 LOD 值≥100的时候启用，现在用的模型没有配置 LOD Group，永远用最高 LOD
 //      LOD 100
 
         Pass
@@ -151,7 +151,7 @@ Shader "Unlit/Chapter5-NewUnlitShader" {
             // 指定片元着色器函数叫frag
             #pragma fragment frag
 
-            // UnityObjectToClipPos()，部分版本unity会把它的声明内置进引擎预编译环境，不强制依赖 UnityCG.cginc
+            // UnityObjectToClipPos()，部分版本 unity 会把它的声明内置进引擎预编译环境，不强制依赖 UnityCG.cginc
 //          #include "UnityCG.cginc" 
 
             // 在 CG 代码中，定义一个与属性名称和类型都匹配的变量
@@ -184,7 +184,7 @@ Shader "Unlit/Chapter5-NewUnlitShader" {
                 // 使用 _Color 属性来控制输出颜色
                 c *= _Color.rgb;
                 return fixed4(c, 1.0); 
-                //这三行可以替换为
+                // 这三行可以替换为
 //              return fixed4(i.color * _Color.rgb, 1.0);
             }
             ENDCG
@@ -210,15 +210,16 @@ Shader "Unlit/Chapter5-NewUnlitShader 2" {
             #pragma vertex vert
             #pragma fragment frag
 
-            // 引入 Unity 内置cg工具库，UnityObjectToClipPos 就在这里
+            // 引入 Unity 内置 cg 工具库，UnityObjectToClipPos 就在这里
             #include "UnityCG.cginc"
 
             struct v2f {
                 float4 pos : SV_POSITION;
                 fixed4 color : COLOR0;
-                }; //结构体的花括号外必须加分号
+                // 结构体的花括号外必须加分号
+                };
 
-            // appdata_full：Unity内置结构体，包含顶点全部原始数据：位置、法线、切线、uv0、uv1等
+            // appdata_full：Unity内置结构体，包含顶点全部原始数据：位置、法线、切线等
             v2f vert(appdata_full v) {
                 v2f o;
 
@@ -226,7 +227,8 @@ Shader "Unlit/Chapter5-NewUnlitShader 2" {
                 o.pos = UnityObjectToClipPos(v.vertex);
 
                 // 1. 可视化法线：法线范围[-1,1] → 映射到[0,1]颜色
-                o.color = fixed4(v.normal * 0.5 + fixed3(0.5,0.5,0.5), 1.0); //1.0是补全Alpha通道的值
+                // 1.0是补全Alpha通道的值
+                o.color = fixed4(v.normal * 0.5 + fixed3(0.5,0.5,0.5), 1.0); 
 
                 // 2. 可视化切线
                 o.color = fixed4(v.tangent * 0.5 + fixed3(0.5,0.5,0.5), 1.0);
@@ -244,9 +246,10 @@ Shader "Unlit/Chapter5-NewUnlitShader 2" {
                 o.color = fixed4(v.texcoord1.xy, 0.0, 1.0);
 
                 // 6. 可视化第一组纹理坐标的小数部分
-                o.color = frac(v.texcoord); // frac()，取小数部分
-                //saturate(*) 是 HLSL 内置函数，把每个分量的数值钳制在 [0, 1] 区间：小于0 → 0，大于1 → 1，[0,1] → 取值不变
-                //any(向量），只要向量里面，任意一个分量不是 0 → 返回 true；全部都是 0 → 返回 false
+                // frac()，取小数部分
+                o.color = frac(v.texcoord);
+                // saturate(*) 是 HLSL 内置函数，把每个分量的数值钳制在 [0, 1] 区间：小于0 → 0，大于1 → 1，[0,1] → 取值不变
+                // any(向量），只要向量里面，任意一个分量不是 0 → 返回 true；全部都是 0 → 返回 false
                 if (any(saturate(v.texcoord) - v.texcoord)) { 
                     o.color.b = 0.5;                          
                 }
@@ -262,7 +265,7 @@ Shader "Unlit/Chapter5-NewUnlitShader 2" {
                 // 8. 可视化顶点颜色
 //              o.color = v.color;
 
-                // 局部变量o（v2f类型）的值作为函数vert（v2f类型）的返回值
+                // 局部变量 o（v2f类型）的值作为函数 vert（v2f类型）的返回值
                 return o; 
                 }
 
@@ -384,7 +387,7 @@ Shader "Unlit/Chapter6-DiffusePixelLevel"
     {
         Pass
         {
-            Tags {"LightMode"="ForwardBase"}
+            Tags { "LightMode"="ForwardBase" }
 
             CGPROGRAM
 
@@ -3562,24 +3565,24 @@ public class ProceduralTextureGeneration : MonoBehaviour
         float edgeBlur = 1.0f / blurFactor;
 
         // 双重循环遍历每个像素
-        for (int w = 0; w &lt;textureWidth; w++)
+        for (int w = 0; w &lt; textureWidth; w++)
         {
-            for (int h = 0; h &lt;textureWidth; h++)
+            for (int h = 0; h &lt; textureWidth; h++)
             {
                 // 每个像素先初始化为背景色
                 Color pixel = backgroundColor;
 
                 // 遍历 3×3 共 9 个圆。每个像素都要和 9 个圆逐一计算覆盖关系
-                for (int i = 0; i &lt;3; i++)
+                for (int i = 0; i &lt; 3; i++)
                 {
-                    for (int j = 0; j &lt;3; j++)
+                    for (int j = 0; j &lt; 3; j++)
                     {
                         // 第 (i,j) 个圆的圆心。i+1 和 j+1 让圆心落在 1/4、2/4、3/4 位置
                         Vector2 circleCenter = new Vector2(circleInterval * (i + 1), circleInterval * (j + 1));
-                        // 像素到圆心的距离减去半径。dist &lt;0 表示在圆内，dist > 0 表示在圆外，dist 的绝对值是到圆边的距离
+                        // 像素到圆心的距离减去半径。dist &lt; 0 表示在圆内，dist > 0 表示在圆外，dist 的绝对值是到圆边的距离
                         float dist = Vector2.Distance(new Vector2(w, h), circleCenter) - radius;
                         // dist * edgeBlur：把距离按模糊系数缩放
-                        // Mathf.SmoothStep(0f, 1f, t)：t<=0 返回 0，t>=1 返回 1，中间是平滑 S 曲线
+                        // Mathf.SmoothStep(0f, 1f, t)：t &lt; =0 返回 0，t>=1 返回 1，中间是平滑 S 曲线
                         // _MixColor(circleColor, 透明背景色, 混合因子)
                         Color color = _MixColor(circleColor, new Color(pixel.r, pixel.g, pixel.b, 0.0f), Mathf.SmoothStep(0f, 1.0f, dist * edgeBlur));
                         // 用上一步算出的 color.a 作为混合因子，把当前像素和 color 混合
@@ -4038,8 +4041,7 @@ public class ProceduralTextureGeneration : MonoBehaviour
                 c.rgb *= _Color.rgb;
                 
                 return c;
-            } 
-            
+            }
             ENDCG
         }
 
@@ -4406,7 +4408,7 @@ public class EdgeDetection : PostEffectsBase
                 half texColor;
                 half edgeX = 0;
                 half edgeY = 0;
-                for (int it = 0; it &lt;9; it++) {
+                for (int it = 0; it &lt; 9; it++) {
                     texColor = luminance(tex2D(_MainTex, i.uv[it]));
                     edgeX += texColor * Gx[it];
                     edgeY += texColor * Gy[it];
@@ -4489,7 +4491,7 @@ public class GaussianBlur : PostEffectsBase
 
             /// 只有 GetTemporary（申请） 和 ReleaseTemporary（释放） 涉及内存变化
             /// buffer0 和 buffer1 只是指针
-            for (int i = 0; i &lt;iterations; i++)
+            for (int i = 0; i &lt; iterations; i++)
             {
                 // 过大的 _BlurSize 会造成虚影，因为周围像素采样出现断层
                 // 随着模糊次数增加，增大 _BlurSize （因为原本小范围经过模糊后颜色比较接近）
@@ -4585,7 +4587,7 @@ public class GaussianBlur : PostEffectsBase
             fixed3 sum = tex2D(_MainTex, i.uv[0]).rgb * weight[0];
             
             // 对称位置权重相等
-            for (int it = 1; it &lt;3; it++) {
+            for (int it = 1; it &lt; 3; it++) {
                 sum += tex2D(_MainTex, i.uv[it*2-1]).rgb * weight[it];
                 sum += tex2D(_MainTex, i.uv[it*2]).rgb * weight[it];
             }
@@ -4633,7 +4635,171 @@ public class GaussianBlur : PostEffectsBase
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
-                        <pre><code class="language-hlsl">这里放代码</code></pre>
+                        <img src="images/Chapter12-Bloom.png" alt="" style="max-width:100%;">
+                        <pre><code class="language-csharp">using UnityEngine;
+using System.Collections;
+
+public class Bloom : PostEffectsBase {
+
+    public Shader bloomShader;
+    private Material bloomMaterial = null;
+    public Material material {  
+        get {
+            bloomMaterial = CheckShaderAndCreateMaterial(bloomShader, bloomMaterial);
+            return bloomMaterial;
+        }  
+    }
+
+    [Range(0, 4)]
+    public int iterations = 3;
+    
+    [Range(0.2f, 3.0f)]
+    public float blurSpread = 0.6f;
+
+    [Range(1, 8)]
+    public int downSample = 2;
+
+    // 控制提取较亮区域时使用的阈值大小
+    [Range(0.0f, 4.0f)]
+    public float luminanceThreshold = 0.6f;
+
+    void OnRenderImage (RenderTexture src, RenderTexture dest) {
+        if (material != null) {
+            material.SetFloat("_LuminanceThreshold", luminanceThreshold);
+
+            int rtW = src.width/downSample;
+            int rtH = src.height/downSample;
+            
+            RenderTexture buffer0 = RenderTexture.GetTemporary(rtW, rtH, 0);
+            buffer0.filterMode = FilterMode.Bilinear;
+            
+            Graphics.Blit(src, buffer0, material, 0);
+            
+            for (int i = 0; i &lt; iterations; i++) {
+                material.SetFloat("_BlurSize", 1.0f + i * blurSpread);
+                
+                RenderTexture buffer1 = RenderTexture.GetTemporary(rtW, rtH, 0);
+                
+                Graphics.Blit(buffer0, buffer1, material, 1);
+                
+                RenderTexture.ReleaseTemporary(buffer0);
+                buffer0 = buffer1;
+                buffer1 = RenderTexture.GetTemporary(rtW, rtH, 0);
+                
+                Graphics.Blit(buffer0, buffer1, material, 2);
+                
+                RenderTexture.ReleaseTemporary(buffer0);
+                buffer0 = buffer1;
+            }
+
+            // 高斯模糊后的较亮区域
+            material.SetTexture ("_Bloom", buffer0);  
+            Graphics.Blit (src, dest, material, 3);  
+
+            RenderTexture.ReleaseTemporary(buffer0);
+        } else {
+            Graphics.Blit(src, dest);
+        }
+    }
+}</code></pre>
+                        <pre><code class="language-hlsl">Shader "Unlit/Chapter12-Bloom"
+{
+    Properties {
+        _MainTex ("Base (RGB)", 2D) = "white" {}
+        _Bloom ("Bloom (RGB)", 2D) = "black" {}
+        _LuminanceThreshold ("Luminance Threshold", Float) = 0.5
+        _BlurSize ("Blur Size", Float) = 1.0
+    }
+    SubShader {
+        CGINCLUDE
+        
+        #include "UnityCG.cginc"
+        
+        sampler2D _MainTex;
+        half4 _MainTex_TexelSize;
+        sampler2D _Bloom;
+        float _LuminanceThreshold;
+        float _BlurSize;
+        
+        struct v2f {
+            float4 pos : SV_POSITION; 
+            half2 uv : TEXCOORD0;
+        };	
+        
+        v2f vertExtractBright(appdata_img v) {
+            v2f o;
+            o.pos = UnityObjectToClipPos(v.vertex);
+            o.uv = v.texcoord;
+                     
+            return o;
+        }
+        
+        fixed luminance(fixed4 color) {
+            return  0.2125 * color.r + 0.7154 * color.g + 0.0721 * color.b; 
+        }
+        
+        fixed4 fragExtractBright(v2f i) : SV_Target {
+            fixed4 c = tex2D(_MainTex, i.uv);
+            fixed val = clamp(luminance(c) - _LuminanceThreshold, 0.0, 1.0);
+            
+            // 返回 val * c， 保留较亮区域的色相
+            return c * val;
+        }
+        
+        struct v2fBloom {
+            float4 pos : SV_POSITION; 
+            half4 uv : TEXCOORD0;
+        };
+        
+        v2fBloom vertBloom(appdata_img v) {
+            v2fBloom o;
+            
+            o.pos = UnityObjectToClipPos (v.vertex);
+            o.uv.xy = v.texcoord;		
+            o.uv.zw = v.texcoord;
+            
+            // 对纹理坐标进行平台差异化处理
+            #if UNITY_UV_STARTS_AT_TOP			
+            if (_MainTex_TexelSize.y &lt; 0.0)
+                o.uv.w = 1.0 - o.uv.w;
+            #endif
+
+            return o; 
+        }
+        
+        fixed4 fragBloom(v2fBloom i) : SV_Target {
+            return tex2D(_MainTex, i.uv.xy) + tex2D(_Bloom, i.uv.zw);
+        } 
+        
+        ENDCG
+        
+        ZTest Always Cull Off ZWrite Off
+        
+        Pass {  
+            CGPROGRAM
+
+            #pragma vertex vertExtractBright  
+            #pragma fragment fragExtractBright  
+            
+            ENDCG  
+        }
+        
+        // UsePass 大写 Pass 的名字
+        UsePass "Unlit/Chapter12-GaussianBlur/GAUSSIAN_BLUR_VERTICAL"
+        
+        UsePass "Unlit/Chapter12-GaussianBlur/GAUSSIAN_BLUR_HORIZONTAL"
+        
+        Pass {  
+            CGPROGRAM
+
+            #pragma vertex vertBloom  
+            #pragma fragment fragBloom  
+            
+            ENDCG
+        }
+    }
+    Fallback Off
+}</code></pre>
                     </div>
                 </div>
                 <!-- 上面为一个小标题内容 -->
@@ -4645,7 +4811,131 @@ public class GaussianBlur : PostEffectsBase
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
-                        <pre><code class="language-hlsl">这里放代码</code></pre>
+                        <img src="images/Chapter12-MotionBlur.png" alt="" style="max-width:100%;">
+                        <pre><code class="language-csharp">using UnityEngine;
+using System.Collections;
+
+public class MotionBlur : PostEffectsBase {
+
+    public Shader motionBlurShader;
+    private Material motionBlurMaterial = null;
+
+    public Material material {  
+        get {
+            motionBlurMaterial = CheckShaderAndCreateMaterial(motionBlurShader, motionBlurMaterial);
+            return motionBlurMaterial;
+        }  
+    }
+
+    // 定义运动模糊在混合图像时使用的模糊参数，值越大，运动拖尾效果越明显
+    // 防止拖尾效果完全替代当前帧的渲染结果，取 (0.0f, 0.9f)
+    [Range(0.0f, 0.9f)]
+    public float blurAmount = 0.5f;
+    
+    // 定义一个 RenderTexture 类型的变量，保存之前图像叠加的结果
+    private RenderTexture accumulationTexture;
+
+    // 调用 OnDisable 函数时，立即销毁 accumulationTexture，下一次开始应用运动模糊时重新叠加图像
+    void OnDisable() {
+        DestroyImmediate(accumulationTexture);
+    }
+
+    void OnRenderImage (RenderTexture src, RenderTexture dest) {
+        if (material != null) {
+            if (accumulationTexture == null || accumulationTexture.width != src.width || accumulationTexture.height != src.height) {
+                DestroyImmediate(accumulationTexture);
+                accumulationTexture = new RenderTexture(src.width, src.height, 0);
+                // 我们会自己控制该变量的销毁
+                // 这个变量不会显示在 Hierarchy 中，也不会保存到场景中
+                accumulationTexture.hideFlags = HideFlags.HideAndDontSave;
+                // 使用当前的帧图像初始化 accumulationTexture
+                // 没传 material，GPU 不工作，不调用 shader
+                Graphics.Blit(src, accumulationTexture);
+            }
+
+            // 渲染纹理的恢复操作，发生在渲染到纹理而该纹理又没有被提前清空或销毁的情况下
+            // 每次调用 OnRenderImage 时都需要把当前的帧图像和 sccumulationTexture 中的图像混合
+            accumulationTexture.MarkRestoreExpected();
+
+            material.SetFloat("_BlurAmount", 1.0f - blurAmount);
+
+            // 传了 material，没传 Pass 的索引值，默认 -1，按顺序执行每个 Pass
+            Graphics.Blit (src, accumulationTexture, material);
+            Graphics.Blit (accumulationTexture, dest);
+        } else {
+            Graphics.Blit(src, dest);
+        }
+    }
+}</code></pre>
+                        <pre><code class="language-hlsl">Shader "Unlit/Chapter12-MotionBlur"
+{
+    Properties {
+        _MainTex ("Base (RGB)", 2D) = "white" {}
+        _BlurAmount ("Blur Amount", Float) = 1.0
+    }
+    SubShader {
+        CGINCLUDE
+        
+        #include "UnityCG.cginc"
+        
+        sampler2D _MainTex;
+        fixed _BlurAmount;
+        
+        struct v2f {
+            float4 pos : SV_POSITION;
+            half2 uv : TEXCOORD0;
+        };
+        
+        v2f vert(appdata_img v) {
+            v2f o;            
+            o.pos = UnityObjectToClipPos(v.vertex);
+            o.uv = v.texcoord;
+                     
+            return o;
+        }
+        
+        fixed4 fragRGB (v2f i) : SV_Target {
+            return fixed4(tex2D(_MainTex, i.uv).rgb, _BlurAmount);
+        }
+        
+        half4 fragA (v2f i) : SV_Target {
+            return tex2D(_MainTex, i.uv);
+        }
+        
+        ENDCG
+        
+        ZTest Always Cull Off ZWrite Off
+        
+        Pass {
+            // 用 _BlurAmount 来混合两张图像
+            Blend SrcAlpha OneMinusSrcAlpha
+            // 只允许这个 Pass 写入 RGB 通道
+            ColorMask RGB
+            
+            CGPROGRAM
+            
+            #pragma vertex vert  
+            #pragma fragment fragRGB  
+            
+            ENDCG
+        }
+        
+        Pass {
+            // 强制覆盖 Alpha 通道
+            Blend One Zero
+            // 只允许这个 Pass 写入 A 通道
+            ColorMask A
+                
+            CGPROGRAM  
+            
+            #pragma vertex vert  
+            #pragma fragment fragA
+              
+            ENDCG
+        }
+    }
+    Fallback Off
+}</code></pre>
                     </div>
                 </div>
                 <!-- 上面为一个小标题内容 -->
