@@ -4944,7 +4944,7 @@ public class MotionBlur : PostEffectsBase {
         <!-- 下面为 Unity Shader 章节内容（大标题内容） -->
         <div class="collapse-wrap">
             <h2 class="collapse-title collapsed">
-                📌 Chapter13-深度、法线纹理
+                📌 Chapter13-使用深度、法线纹理
                 <span class="arrow">▼</span>
             </h2>
             <div class="collapse-body collapsed">
@@ -4952,10 +4952,723 @@ public class MotionBlur : PostEffectsBase {
                 <div class="collapse-wrap" style="margin-bottom: 20px;">
                     <h3 class="collapse-title collapsed"
                         style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
-                        1.
+                        1. 运动模糊
                         <span class="arrow">▼</span>
                     </h3>
                     <div class="collapse-body collapsed">
+                        <img src="images/Chapter13-MotionBlurWithDepthTexture.png" alt="" style="max-width:100%;">
+                        <pre><code class="language-csharp">using UnityEngine;
+using System.Collections;
+
+public class MotionBlurWithDepthTexture : PostEffectsBase {
+
+    public Shader motionBlurShader;
+    private Material motionBlurMaterial = null;
+
+    public Material material {  
+        get {
+            motionBlurMaterial = CheckShaderAndCreateMaterial(motionBlurShader, motionBlurMaterial);
+            return motionBlurMaterial;
+        }  
+    }
+
+    // 定义一个 Camera 类型的变量，以获取该脚本所在的摄像机组件，得到摄像机的视角和投影矩阵
+    private Camera myCamera;
+    public new Camera camera {
+        get {
+            if (myCamera == null) {
+                myCamera = GetComponent<Camera>();
+            }
+            return myCamera;
+        }
+    }
+
+    [Range(0.0f, 1.0f)]
+    public float blurSize = 0.5f;
+
+    // 定义一个变量来保存上一帧摄像机的 VP 矩阵
+    private Matrix4x4 previousViewProjectionMatrix;
+    
+    void OnEnable() {
+        // 设置摄像机的状态，获取摄像机的深度纹理
+        camera.depthTextureMode |= DepthTextureMode.Depth;
+
+        previousViewProjectionMatrix = camera.projectionMatrix * camera.worldToCameraMatrix;
+    }
+    
+    void OnRenderImage (RenderTexture src, RenderTexture dest) {
+        if (material != null) {
+            material.SetFloat("_BlurSize", blurSize);
+
+            material.SetMatrix("_PreviousViewProjectionMatrix", previousViewProjectionMatrix);
+            Matrix4x4 currentViewProjectionMatrix = camera.projectionMatrix * camera.worldToCameraMatrix;
+            Matrix4x4 currentViewProjectionInverseMatrix = currentViewProjectionMatrix.inverse;
+            material.SetMatrix("_CurrentViewProjectionInverseMatrix", currentViewProjectionInverseMatrix);
+            previousViewProjectionMatrix = currentViewProjectionMatrix;
+
+            Graphics.Blit (src, dest, material);
+        } else {
+            Graphics.Blit(src, dest);
+        }
+    }
+}</code></pre>
+                        <pre><code class="language-hlsl">Shader "Unlit/Chapter13-MotionBlurWithDepthTexture"
+{
+    Properties {
+        _MainTex ("Base (RGB)", 2D) = "white" {}
+        _BlurSize ("Blur Size", Float) = 1.0
+    }
+    SubShader {
+        CGINCLUDE
+        
+        #include "UnityCG.cginc"
+        
+        sampler2D _MainTex;
+        half4 _MainTex_TexelSize;
+        sampler2D _CameraDepthTexture;
+        float4x4 _CurrentViewProjectionInverseMatrix;
+        float4x4 _PreviousViewProjectionMatrix;
+        half _BlurSize;
+        
+        struct v2f {
+            float4 pos : SV_POSITION;
+            half2 uv : TEXCOORD0;
+            half2 uv_depth : TEXCOORD1;
+        };
+        
+        v2f vert(appdata_img v) {
+            v2f o;
+            o.pos = UnityObjectToClipPos(v.vertex);
+            
+            o.uv = v.texcoord;
+            o.uv_depth = v.texcoord;
+            
+            // 平台差异化处理
+            #if UNITY_UV_STARTS_AT_TOP
+            if (_MainTex_TexelSize.y &lt; 0)
+                o.uv_depth.y = 1 - o.uv_depth.y;
+            #endif
+                     
+            return o;
+        }
+        
+        fixed4 frag(v2f i) : SV_Target {
+            // 使用内置宏 SAMPLE_DEPTH_TEXTURE：对深度纹理采样，得到深度值 d [0,1]
+            float d = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv_depth);
+            #if defined(UNITY_REVERSED_Z)
+                d = 1.0 - d;
+            #endif
+            // 由纹理坐标 xy 和求得的深度值 d 反映射得到 NDC 坐标 H [-1,1]
+            float4 H = float4(i.uv.x * 2 - 1, i.uv.y * 2 - 1, d * 2 - 1, 1);
+            // 使用当前帧的 VP 矩阵的逆矩阵对它变换
+            float4 D = mul(_CurrentViewProjectionInverseMatrix, H);
+            // 再除以 w 得到世界空间下的坐标
+            float4 worldPos = D / D.w;
+            
+            float4 currentPos = H;
+            // 使用前一帧的 VP 矩阵对当前帧的世界空间坐标变换
+            float4 previousPos = mul(_PreviousViewProjectionMatrix, worldPos);
+            // 再除以 w 得到前一帧 NDC 坐标
+            previousPos /= previousPos.w;
+            
+            float2 velocity = (currentPos.xy - previousPos.xy)/2.0f;
+            
+            float2 uv = i.uv;
+            float4 c = tex2D(_MainTex, uv);
+            // 对邻域像素采样，相加后取平均值
+            uv += velocity * _BlurSize;
+            for (int it = 1; it &lt; 3; it++, uv += velocity * _BlurSize) {
+                float4 currentColor = tex2D(_MainTex, uv);
+                c += currentColor;
+            }
+            c /= 3;
+            
+            return fixed4(c.rgb, 1.0);
+        }
+        
+        ENDCG
+        
+        Pass {      
+            ZTest Always Cull Off ZWrite Off
+                    
+            CGPROGRAM  
+            
+            #pragma vertex vert  
+            #pragma fragment frag  
+              
+            ENDCG  
+        }
+    } 
+    Fallback Off
+}</code></pre>
+                    </div>
+                </div>
+                <!-- 上面为一个小标题内容 -->
+                <!-- 下面为一个小标题内容 -->
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        2. 全局雾效
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <img src="images/Chapter5.png" alt="" style="max-width:100%;">
+                        <pre><code class="language-csharp">using UnityEngine;
+using System.Collections;
+
+public class FogWithDepthTexture : PostEffectsBase {
+
+    public Shader fogShader;
+    private Material fogMaterial = null;
+
+    public Material material {  
+        get {
+            fogMaterial = CheckShaderAndCreateMaterial(fogShader, fogMaterial);
+            return fogMaterial;
+        }  
+    }
+
+    // 定义一个 Camera 类型的变量，以获取该脚本所在的摄像机组件，得到摄像机的相关参数，如近裁剪平面的距离、FOV
+    private Camera myCamera;
+    public new Camera camera {
+        get {
+            if (myCamera == null) {
+                myCamera = GetComponent<Camera>();
+            }
+            return myCamera;
+        }
+    }
+
+    // 获取摄像机在世界空间下的前方、上方和右方等方向
+    private Transform myCameraTransform;
+    public Transform cameraTransform {
+        get {
+            if (myCameraTransform == null) {
+                myCameraTransform = camera.transform;
+            }
+
+            return myCameraTransform;
+        }
+    }
+
+    // 控制雾的浓度
+    [Range(0.0f, 3.0f)]
+    public float fogDensity = 1.0f;
+
+    public Color fogColor = Color.white;
+
+    // 基于高度的雾效模拟
+    // 起始高度
+    public float fogStart = 0.0f;
+    // 终止高度
+    public float fogEnd = 2.0f;
+
+    void OnEnable() {
+        camera.depthTextureMode |= DepthTextureMode.Depth;
+    }
+    
+    void OnRenderImage (RenderTexture src, RenderTexture dest) {
+        if (material != null) {
+            // 计算近裁剪平面的 4 个角对应的向量，存储在矩阵 frustumCorners 中
+            Matrix4x4 frustumCorners = Matrix4x4.identity;
+
+            // 竖直方向的视角范围
+            float fov = camera.fieldOfView;
+            // 近裁剪平面的距离
+            float near = camera.nearClipPlane;
+            // 横纵比
+            float aspect = camera.aspect;
+
+            float halfHeight = near * Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
+            // 起点位于近裁剪平面中心，指向摄像机正右方的向量
+            Vector3 toRight = cameraTransform.right * halfHeight * aspect;
+            // 起点位于近裁剪平面中心，指向摄像机正上方的向量
+            Vector3 toTop = cameraTransform.up * halfHeight;
+
+            Vector3 topLeft = cameraTransform.forward * near + toTop - toRight;
+            // 深度纹理采样得到的深度值是点到摄像机在z方向上的距离
+            // 相似三角形，深度值/near = 点到摄像机的欧氏距离/向量的模长
+            // 在 shader 中采样得到深度值后计算出点到摄像机的向量，C# 脚本中利用比例预计算
+            float scale = topLeft.magnitude / near;
+
+            topLeft.Normalize();
+            topLeft *= scale;
+
+            Vector3 topRight = cameraTransform.forward * near + toRight + toTop;
+            topRight.Normalize();
+            topRight *= scale;
+
+            Vector3 bottomLeft = cameraTransform.forward * near - toTop - toRight;
+            bottomLeft.Normalize();
+            bottomLeft *= scale;
+
+            Vector3 bottomRight = cameraTransform.forward * near + toRight - toTop;
+            bottomRight.Normalize();
+            bottomRight *= scale;
+
+            frustumCorners.SetRow(0, bottomLeft);
+            frustumCorners.SetRow(1, bottomRight);
+            frustumCorners.SetRow(2, topRight);
+            frustumCorners.SetRow(3, topLeft);
+
+            material.SetMatrix("_FrustumCornersRay", frustumCorners);
+
+            material.SetFloat("_FogDensity", fogDensity);
+            material.SetColor("_FogColor", fogColor);
+            material.SetFloat("_FogStart", fogStart);
+            material.SetFloat("_FogEnd", fogEnd);
+
+            Graphics.Blit (src, dest, material);
+        } else {
+            Graphics.Blit(src, dest);
+        }
+    }
+}</code></pre>
+                        <pre><code class="language-hlsl">Shader "Unlit/Chapter13-FogWithDepthTexture"
+{
+Properties {
+        _MainTex ("Base (RGB)", 2D) = "white" {}
+        _FogDensity ("Fog Density", Float) = 1.0
+        _FogColor ("Fog Color", Color) = (1, 1, 1, 1)
+        _FogStart ("Fog Start", Float) = 0.0
+        _FogEnd ("Fog End", Float) = 1.0
+    }
+    SubShader {
+        CGINCLUDE
+        
+        #include "UnityCG.cginc"
+        
+        float4x4 _FrustumCornersRay;
+        
+        sampler2D _MainTex;
+        half4 _MainTex_TexelSize;
+        sampler2D _CameraDepthTexture;
+        half _FogDensity;
+        fixed4 _FogColor;
+        float _FogStart;
+        float _FogEnd;
+        
+        struct v2f {
+            float4 pos : SV_POSITION;
+            half2 uv : TEXCOORD0;
+            half2 uv_depth : TEXCOORD1;
+            float4 interpolatedRay : TEXCOORD2;
+        };
+        
+        v2f vert(appdata_img v) {
+            v2f o;
+            o.pos = UnityObjectToClipPos(v.vertex);
+            
+            o.uv = v.texcoord;
+            o.uv_depth = v.texcoord;
+            
+            #if UNITY_UV_STARTS_AT_TOP
+            if (_MainTex_TexelSize.y &lt; 0)
+                o.uv_depth.y = 1 - o.uv_depth.y;
+            #endif
+            
+            // 索引，根据纹理坐标判断该点对应 4 个角中的哪个角
+            int index = 0;
+            if (v.texcoord.x &lt; 0.5 && v.texcoord.y &lt; 0.5) {
+                index = 0;
+            } else if (v.texcoord.x > 0.5 && v.texcoord.y &lt; 0.5) {
+                index = 1;
+            } else if (v.texcoord.x > 0.5 && v.texcoord.y > 0.5) {
+                index = 2;
+            } else {
+                index = 3;
+            }
+
+            // 对索引也进行平台差异化处理
+            #if UNITY_UV_STARTS_AT_TOP
+            if (_MainTex_TexelSize.y &lt; 0)
+                index = 3 - index;
+            #endif
+            
+            o.interpolatedRay = _FrustumCornersRay[index];
+                     
+            return o;
+        }
+        
+        fixed4 frag(v2f i) : SV_Target {
+            // LinearEyeDepth，得到视角空间下的线性深度值
+            float linearDepth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv_depth));
+            // 世界空间下的摄像机坐标 + 摄像机指向点的向量，得到世界空间下的点的坐标
+            // 向量：乘以深度值，补全相似三角形，得到摄像机指向点的向量
+            float3 worldPos = _WorldSpaceCameraPos + linearDepth * i.interpolatedRay.xyz;
+
+            // 基于高度的雾效模拟
+            float fogDensity = (_FogEnd - worldPos.y) / (_FogEnd - _FogStart); 
+            fogDensity = saturate(fogDensity * _FogDensity);
+            
+            fixed4 finalColor = tex2D(_MainTex, i.uv);
+            finalColor.rgb = lerp(finalColor.rgb, _FogColor.rgb, fogDensity);
+            
+            return finalColor;
+        }
+        
+        ENDCG
+        
+        Pass {
+            ZTest Always Cull Off ZWrite Off
+                    
+            CGPROGRAM  
+            
+            #pragma vertex vert  
+            #pragma fragment frag  
+              
+            ENDCG  
+        }
+    } 
+    FallBack Off
+}</code></pre>
+                    </div>
+                </div>
+                <!-- 上面为一个小标题内容 -->
+                <!-- 下面为一个小标题内容 -->
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        3. 边缘检测
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <img src="images/Chapter5.png" alt="" style="max-width:100%;">
+                        <pre><code class="language-csharp">using UnityEngine;
+using System.Collections;
+
+public class EdgeDetectNormalsAndDepth : PostEffectsBase {
+
+    public Shader edgeDetectShader;
+    private Material edgeDetectMaterial = null;
+    public Material material {  
+        get {
+            edgeDetectMaterial = CheckShaderAndCreateMaterial(edgeDetectShader, edgeDetectMaterial);
+            return edgeDetectMaterial;
+        }  
+    }
+
+    [Range(0.0f, 1.0f)]
+    public float edgesOnly = 0.0f;
+
+    public Color edgeColor = Color.black;
+
+    public Color backgroundColor = Color.white;
+
+    // 控制采样距离，值越大，描边越宽
+    public float sampleDistance = 1.0f;
+    // 对深度进行边缘检测时的灵敏度
+    public float sensitivityDepth = 1.0f;
+    // 对法线进行边缘检测时的灵敏度
+    public float sensitivityNormals = 1.0f;
+    
+    void OnEnable() {
+        // 设置摄像机的状态，获取摄像机的 深度 + 法线 纹理
+        GetComponent<Camera>().depthTextureMode |= DepthTextureMode.DepthNormals;
+    }
+
+    // 为 OnRenderImage 函数添加 [ImageEffectOpaque] 属性
+    // 使其在所有的不透明和透明的 Pass 执行完毕后被调用，对场景中所有游戏对象都产生影响
+    [ImageEffectOpaque]
+    void OnRenderImage (RenderTexture src, RenderTexture dest) {
+        if (material != null) {
+            material.SetFloat("_EdgeOnly", edgesOnly);
+            material.SetColor("_EdgeColor", edgeColor);
+            material.SetColor("_BackgroundColor", backgroundColor);
+            material.SetFloat("_SampleDistance", sampleDistance);
+            material.SetVector("_Sensitivity", new Vector4(sensitivityNormals, sensitivityDepth, 0.0f, 0.0f));
+
+            Graphics.Blit(src, dest, material);
+        } else {
+            Graphics.Blit(src, dest);
+        }
+    }
+}</code></pre>
+                        <pre><code class="language-hlsl">Shader "Unlit/Chapter13-EdgeDetectNormalsAndDepth"
+{
+    Properties {
+        _MainTex ("Base (RGB)", 2D) = "white" {}
+        _EdgeOnly ("Edge Only", Float) = 1.0
+        _EdgeColor ("Edge Color", Color) = (0, 0, 0, 1)
+        _BackgroundColor ("Background Color", Color) = (1, 1, 1, 1)
+        _SampleDistance ("Sample Distance", Float) = 1.0
+        _Sensitivity ("Sensitivity", Vector) = (1, 1, 1, 1)
+    }
+    SubShader {
+        CGINCLUDE
+        
+        #include "UnityCG.cginc"
+        
+        sampler2D _MainTex;
+        half4 _MainTex_TexelSize;
+        fixed _EdgeOnly;
+        fixed4 _EdgeColor;
+        fixed4 _BackgroundColor;
+        float _SampleDistance;
+        half4 _Sensitivity;
+        
+        sampler2D _CameraDepthNormalsTexture;
+        
+        struct v2f {
+            float4 pos : SV_POSITION;
+            half2 uv[5]: TEXCOORD0;
+        };
+          
+        v2f vert(appdata_img v) {
+            v2f o;
+            o.pos = UnityObjectToClipPos(v.vertex);
+            
+            half2 uv = v.texcoord;
+            o.uv[0] = uv;
+            
+            #if UNITY_UV_STARTS_AT_TOP
+            if (_MainTex_TexelSize.y &lt; 0)
+                uv.y = 1 - uv.y;
+            #endif
+            
+            o.uv[1] = uv + _MainTex_TexelSize.xy * half2(1,1) * _SampleDistance;
+            o.uv[2] = uv + _MainTex_TexelSize.xy * half2(-1,-1) * _SampleDistance;
+            o.uv[3] = uv + _MainTex_TexelSize.xy * half2(-1,1) * _SampleDistance;
+            o.uv[4] = uv + _MainTex_TexelSize.xy * half2(1,-1) * _SampleDistance;
+                     
+            return o;
+        }
+        
+        half CheckSame(half4 center, half4 sample) {
+            // 没有解码得到法线值，直接使用 xy 分量，比较两个采样值的差异度
+            half2 centerNormal = center.xy;
+            // 解码得到深度值
+            float centerDepth = DecodeFloatRG(center.zw);
+            half2 sampleNormal = sample.xy;
+            float sampleDepth = DecodeFloatRG(sample.zw);
+
+            half2 diffNormal = abs(centerNormal - sampleNormal) * _Sensitivity.x;
+            int isSameNormal = (diffNormal.x + diffNormal.y) &lt; 0.1;
+            float diffDepth = abs(centerDepth - sampleDepth) * _Sensitivity.y;
+            int isSameDepth = diffDepth &lt; 0.1 * centerDepth;
+            
+            // 把法线和深度检查结果组合起来
+            return isSameNormal * isSameDepth ? 1.0 : 0.0;
+        }
+        
+        fixed4 fragRobertsCrossDepthAndNormal(v2f i) : SV_Target {
+            half4 sample1 = tex2D(_CameraDepthNormalsTexture, i.uv[1]);
+            half4 sample2 = tex2D(_CameraDepthNormalsTexture, i.uv[2]);
+            half4 sample3 = tex2D(_CameraDepthNormalsTexture, i.uv[3]);
+            half4 sample4 = tex2D(_CameraDepthNormalsTexture, i.uv[4]);
+            
+            half edge = 1.0;
+            
+            edge *= CheckSame(sample1, sample2);
+            edge *= CheckSame(sample3, sample4);
+            
+            fixed4 withEdgeColor = lerp(_EdgeColor, tex2D(_MainTex, i.uv[0]), edge);
+            fixed4 onlyEdgeColor = lerp(_EdgeColor, _BackgroundColor, edge);
+            
+            return lerp(withEdgeColor, onlyEdgeColor, _EdgeOnly);
+        }
+        
+        ENDCG
+        
+        Pass { 
+            ZTest Always Cull Off ZWrite Off
+            
+            CGPROGRAM
+            
+            #pragma vertex vert  
+            #pragma fragment fragRobertsCrossDepthAndNormal
+            
+            ENDCG  
+        }
+    } 
+    FallBack Off
+}</code></pre>
+                    </div>
+                </div>
+                <!-- 上面为一个小标题内容 -->
+            </div>
+        </div>
+        <!-- 下面为 Unity Shader 章节内容（大标题内容） -->
+        <div class="collapse-wrap">
+            <h2 class="collapse-title collapsed">
+                📌 Chapter14-非真实感渲染
+                <span class="arrow">▼</span>
+            </h2>
+            <div class="collapse-body collapsed">
+                <!-- 下面为一个小标题内容 -->
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        1. 卡通风格
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <img src="images/Chapter5.png" alt="" style="max-width:100%;">
+                        <pre><code class="language-hlsl">Shader "Unlit/Chapter14-ToonShading"
+{
+    Properties {
+        _Color ("Color Tint", Color) = (1, 1, 1, 1)
+        _MainTex ("Main Tex", 2D) = "white" {}
+        // 控制漫反射色调的渐变纹理
+        _Ramp ("Ramp Texture", 2D) = "white" {}
+        // 轮廓线宽度
+        _Outline ("Outline", Range(0, 1)) = 0.1
+        _OutlineColor ("Outline Color", Color) = (0, 0, 0, 1)
+        _Specular ("Specular", Color) = (1, 1, 1, 1)
+        // 计算高光反射时使用的阈值
+        _SpecularScale ("Specular Scale", Range(0, 0.1)) = 0.01
+    }
+    SubShader {
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
+        
+        // 渲染轮廓线的 Pass
+        Pass {
+            NAME "OUTLINE"
+            
+            // 正面剔除
+            Cull Front
+            
+            CGPROGRAM
+            
+            #pragma vertex vert
+            #pragma fragment frag
+            
+            #include "UnityCG.cginc"
+            
+            float _Outline;
+            fixed4 _OutlineColor;
+            
+            struct a2v {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+            }; 
+            
+            struct v2f {
+                float4 pos : SV_POSITION;
+            };
+            
+            v2f vert (a2v v) {
+                v2f o;
+                // 视角空间下处理，让描边在观察空间效果最好
+                float4 pos = mul(UNITY_MATRIX_MV, v.vertex); 
+                float3 normal = mul((float3x3)UNITY_MATRIX_IT_MV, v.normal);
+                // 处理法线，避免背面沿法线方向扩张后的顶点挡住正面的面片
+                normal.z = -0.5;
+                pos = pos + float4(normalize(normal), 0) * _Outline;
+                o.pos = mul(UNITY_MATRIX_P, pos);
+                
+                return o;
+            }
+            
+            float4 frag(v2f i) : SV_Target { 
+                return float4(_OutlineColor.rgb, 1);               
+            }
+            
+            ENDCG
+        }
+        
+        // 光照模型所在的 Pass ，渲染模型的正面
+        Pass {
+            Tags { "LightMode"="ForwardBase" }
+            
+            // 背面剔除
+            Cull Back
+        
+            CGPROGRAM
+        
+            #pragma vertex vert
+            #pragma fragment frag
+            
+            #pragma multi_compile_fwdbase
+        
+            #include "UnityCG.cginc"
+            #include "Lighting.cginc"
+            #include "AutoLight.cginc"
+            #include "UnityShaderVariables.cginc"
+            
+            fixed4 _Color;
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
+            sampler2D _Ramp;
+            fixed4 _Specular;
+            fixed _SpecularScale;
+        
+            struct a2v {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                float4 texcoord : TEXCOORD0;
+                float4 tangent : TANGENT;
+            }; 
+
+            struct v2f {
+                float4 pos : POSITION;
+                float2 uv : TEXCOORD0;
+                float3 worldNormal : TEXCOORD1;
+                float3 worldPos : TEXCOORD2;
+                SHADOW_COORDS(3)
+            };
+            
+            v2f vert (a2v v) {
+                v2f o;
+                
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.uv = TRANSFORM_TEX (v.texcoord, _MainTex);
+                o.worldNormal  = UnityObjectToWorldNormal(v.normal);
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                
+                TRANSFER_SHADOW(o);
+                
+                return o;
+            }
+            
+            float4 frag(v2f i) : SV_Target {
+                fixed3 worldNormal = normalize(i.worldNormal);
+                fixed3 worldLightDir = normalize(UnityWorldSpaceLightDir(i.worldPos));
+                fixed3 worldViewDir = normalize(UnityWorldSpaceViewDir(i.worldPos));
+                fixed3 worldHalfDir = normalize(worldLightDir + worldViewDir);
+                
+                fixed4 c = tex2D (_MainTex, i.uv);
+                fixed3 albedo = c.rgb * _Color.rgb;
+                
+                fixed3 ambient = UNITY_LIGHTMODEL_AMBIENT.xyz * albedo;
+                
+                UNITY_LIGHT_ATTENUATION(atten, i, i.worldPos);
+                
+                // 半兰伯特
+                fixed diff =  dot(worldNormal, worldLightDir);
+                diff = (diff * 0.5 + 0.5) * atten;
+                
+                fixed3 diffuse = _LightColor0.rgb * albedo * tex2D(_Ramp, float2(diff, diff)).rgb;
+                
+                fixed spec = dot(worldNormal, worldHalfDir);
+                // fwidth 函数：得到邻域像素之间的近似导数值。
+                fixed w = fwidth(spec) * 2.0;
+                // smoothstep(-w, w, spec - threshold) 函数：对高光区域的边界进行抗锯齿处理
+                // 当 spec - threshold 小于 -w 时，返回 0；大于 w 时，返回 1 
+                // step 函数：如果第二个参数大于等于第一个参数，则返回 1 ，否则返回 0
+                // 这里是为了在 _SpecularScale 为 0 时完全消除高光反射的光照
+                fixed3 specular = _Specular.rgb * lerp(0, 1, smoothstep(-w, w, spec + _SpecularScale - 1)) * step(0.0001, _SpecularScale);
+                
+                return fixed4(ambient + diffuse + specular, 1.0);
+            }
+        
+            ENDCG
+        }
+    }
+    Fallback "Diffuse"
+}</code></pre>
+                    </div>
+                </div>
+                <!-- 上面为一个小标题内容 -->
+                <!-- 下面为一个小标题内容 -->
+                <div class="collapse-wrap" style="margin-bottom: 20px;">
+                    <h3 class="collapse-title collapsed"
+                        style="font-size: 16px; border-left: 3px solid #0066cc; padding-left: 10px; color: #555;">
+                        2. 素描风格
+                        <span class="arrow">▼</span>
+                    </h3>
+                    <div class="collapse-body collapsed">
+                        <img src="images/Chapter5.png" alt="" style="max-width:100%;">
                         <pre><code class="language-hlsl">这里放代码</code></pre>
                     </div>
                 </div>
